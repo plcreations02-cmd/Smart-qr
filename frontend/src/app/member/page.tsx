@@ -1,0 +1,980 @@
+/* eslint-disable @next/next/no-img-element */
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertCircle,
+  BarChart3,
+  Bell,
+  Briefcase,
+  CalendarCheck,
+  Check,
+  ChevronDown,
+  Copy,
+  Download,
+  ExternalLink,
+  Globe,
+  Home,
+  Loader2,
+  LogOut,
+  MessageSquare,
+  Pencil,
+  QrCode,
+  Settings,
+  Share2,
+  Sparkles,
+} from "lucide-react";
+import { PlLogo } from "@/components/brand/pl-logo";
+import { QrCodeMatrix } from "@/components/member/qr-code-matrix";
+import { PhonePreview } from "@/components/member/phone-preview";
+import { BusinessProfileEditor } from "@/components/member/business-profile-editor";
+import { MemberFeedbackPanel } from "@/components/member/member-feedback-panel";
+import { clearAuthSession, getAuthSession } from "@/lib/auth";
+import {
+  downloadQrFile,
+  formatShortDateTime,
+  generateMyQr,
+  getInitials,
+  getMyFeedback,
+  getMyProfile,
+  getMyQr,
+  type MemberProfile,
+  type MemberQrCode,
+} from "@/lib/member-api";
+import { cn } from "@/lib/utils";
+
+const MEMBER_NAV_ITEMS = [
+  { id: "dashboard", label: "Dashboard", icon: Home },
+  { id: "business-profile", label: "Business Profile", icon: Briefcase },
+  { id: "generate-qr", label: "Generate QR", icon: QrCode },
+  { id: "my-qr-codes", label: "My QR Codes", icon: QrCode },
+  { id: "feedbacks", label: "Feedbacks", icon: MessageSquare },
+  { id: "settings", label: "Settings", icon: Settings },
+] as const;
+
+type NavTabId = (typeof MEMBER_NAV_ITEMS)[number]["id"];
+
+const DEMO_PROFILE: MemberProfile = {
+  id: "demo-anbu-cafe",
+  businessName: "Anbu Cafe",
+  ownerName: "Anbu",
+  mobile: null,
+  category: "Food & Beverages",
+  logoUrl: null,
+  description: null,
+  websiteUrl: "https://anbucafe.in",
+  googleReviewUrl: "https://g.page/anbucafe/review",
+  feedbackUrl: "https://anbucafe.in/feedback",
+  whatsappNumber: "+919876543210",
+  contactPhone: "+919876543210",
+  locationUrl: "https://maps.google.com/?q=Anbu+Cafe",
+  socialLinks: null,
+  feedbackEnabled: true,
+  address: null,
+  applicationStatus: "ACTIVE",
+  updatedAt: null,
+};
+
+function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function buildPublicPath(qr: MemberQrCode | null): string {
+  if (!qr) {
+    return "";
+  }
+  return `/q/${encodeURIComponent(qr.uniqueCode)}`;
+}
+
+function resolveFullPublicUrl(qr: MemberQrCode | null): string {
+  if (!qr) {
+    return "";
+  }
+  if (qr.publicUrl?.trim()) {
+    return qr.publicUrl.trim();
+  }
+  if (typeof window !== "undefined") {
+    return `${window.location.origin}/q/${encodeURIComponent(qr.uniqueCode)}`;
+  }
+  return `/q/${encodeURIComponent(qr.uniqueCode)}`;
+}
+
+export default function MemberPortalDashboardPage() {
+  const router = useRouter();
+  const [activeNav, setActiveNav] = useState<NavTabId>("dashboard");
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isHydrating, setIsHydrating] = useState(true);
+  const [profile, setProfile] = useState<MemberProfile>(DEMO_PROFILE);
+  const [qrCode, setQrCode] = useState<MemberQrCode | null>(null);
+  const [feedbackCount, setFeedbackCount] = useState<number | null>(null);
+  const [qrImageUrl, setQrImageUrl] = useState<string | null>(null);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [generatingQr, setGeneratingQr] = useState(false);
+  const [downloadingFormat, setDownloadingFormat] = useState<"png" | "pdf" | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [actionMessage, setActionMessage] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const loadQrPreviewBlob = useCallback(async () => {
+    setQrLoading(true);
+    try {
+      const blob = await downloadQrFile("png");
+      const nextUrl = URL.createObjectURL(blob);
+      setQrImageUrl((prev) => {
+        if (prev) {
+          URL.revokeObjectURL(prev);
+        }
+        return nextUrl;
+      });
+    } catch {
+      // Keep fallback matrix if PNG preview cannot be fetched right now.
+    } finally {
+      setQrLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    async function hydrate() {
+      const session = getAuthSession();
+      if (!session || session.user.role !== "MEMBER") {
+        if (active) {
+          setIsAuthenticated(false);
+          setIsHydrating(false);
+        }
+        return;
+      }
+
+      if (active) {
+        setIsAuthenticated(true);
+      }
+
+      try {
+        const [fetchedProfile, fetchedQr] = await Promise.all([
+          getMyProfile(session.accessToken),
+          getMyQr(session.accessToken),
+        ]);
+
+        if (!active) {
+          return;
+        }
+
+        setProfile(fetchedProfile);
+        setQrCode(fetchedQr);
+
+        try {
+          const feedbackSummary = await getMyFeedback({ page: 1, limit: 1 });
+          if (active) {
+            setFeedbackCount(feedbackSummary.summary.totalCount);
+          }
+        } catch {
+          // Leave feedbackCount null if feedback endpoint is temporarily unavailable.
+        }
+
+        if (fetchedQr) {
+          await loadQrPreviewBlob();
+        }
+      } catch (error) {
+        if (!active) {
+          return;
+        }
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Unable to load your member data right now.";
+        setActionMessage({ type: "error", text: message });
+      } finally {
+        if (active) {
+          setIsHydrating(false);
+        }
+      }
+    }
+
+    void hydrate();
+
+    return () => {
+      active = false;
+    };
+  }, [loadQrPreviewBlob]);
+
+  useEffect(() => {
+    return () => {
+      if (qrImageUrl) {
+        URL.revokeObjectURL(qrImageUrl);
+      }
+    };
+  }, [qrImageUrl]);
+
+  async function handleGenerateQr() {
+    setActionMessage(null);
+    if (!isAuthenticated) {
+      setActionMessage({
+        type: "error",
+        text: "Please sign in with your Member account to generate a permanent QR code.",
+      });
+      return;
+    }
+
+    setGeneratingQr(true);
+    try {
+      const generated = await generateMyQr();
+      setQrCode(generated);
+      await loadQrPreviewBlob();
+      setActionMessage({
+        type: "success",
+        text: "Permanent Smart QR generated and ready to download.",
+      });
+    } catch (error) {
+      setActionMessage({
+        type: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "Could not generate QR code. Please try again.",
+      });
+    } finally {
+      setGeneratingQr(false);
+    }
+  }
+
+  async function handleDownload(format: "png" | "pdf") {
+    setActionMessage(null);
+    if (!isAuthenticated) {
+      setActionMessage({
+        type: "error",
+        text: "Please sign in to download your live QR code file.",
+      });
+      return;
+    }
+
+    if (!qrCode) {
+      setActionMessage({
+        type: "error",
+        text: "Generate your permanent QR code first before downloading.",
+      });
+      return;
+    }
+
+    setDownloadingFormat(format);
+    try {
+      const blob = await downloadQrFile(format);
+      const safeName = (profile.businessName || "smart-qr")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      triggerBlobDownload(blob, `${safeName || "smart-qr"}-${qrCode.uniqueCode}.${format}`);
+    } catch (error) {
+      setActionMessage({
+        type: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : `Failed to download ${format.toUpperCase()} file.`,
+      });
+    } finally {
+      setDownloadingFormat(null);
+    }
+  }
+
+  async function handleShareLink() {
+    setActionMessage(null);
+    const linkToCopy = isAuthenticated
+      ? resolveFullPublicUrl(qrCode)
+      : typeof window !== "undefined"
+        ? `${window.location.origin}/q/anbu-cafe-demo`
+        : "/q/anbu-cafe-demo";
+
+    if (!linkToCopy) {
+      setActionMessage({
+        type: "error",
+        text: "Generate your permanent QR code first to share its link.",
+      });
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(linkToCopy);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      setActionMessage({
+        type: "error",
+        text: `Copy failed. Permanent link: ${linkToCopy}`,
+      });
+    }
+  }
+
+  function handleLogout() {
+    clearAuthSession();
+    router.push("/");
+  }
+
+  const displayBusinessName = profile.businessName || "Anbu Cafe";
+  const displayCategory = profile.category || "Food & Beverages";
+  const displayInitials = getInitials(displayBusinessName);
+  const displayLastUpdated = isAuthenticated
+    ? formatShortDateTime(profile.updatedAt)
+    : "Today, 10:24 AM";
+  const displayScanCount = isAuthenticated ? (qrCode?.scanCount ?? 0) : 428;
+  const displayQrStatus = isAuthenticated
+    ? qrCode
+      ? qrCode.isActive
+        ? "Active"
+        : "Inactive"
+      : "Not Generated"
+    : "Active";
+  const isQrBadgeGreen = displayQrStatus === "Active";
+  const displayBannerFallback = isAuthenticated ? undefined : "/images/anbu-cafe-latte.jpg";
+  const cardThumbnailSrc =
+    profile.logoUrl?.trim() || (isAuthenticated ? null : "/images/anbu-cafe-latte.jpg");
+
+  return (
+    <div className="min-h-screen w-full bg-[#FAF9F7] flex">
+      <aside className="sticky top-0 flex h-screen w-[220px] shrink-0 flex-col justify-between border-r border-[#F1EDE8] bg-white px-3.5 py-5">
+        <div>
+          <div className="px-1.5">
+            <PlLogo variant="sidebar" />
+          </div>
+
+          <div className="mt-6 mb-2.5 px-3 text-[11px] font-bold uppercase tracking-[0.06em] text-[#6B7280]">
+            MEMBER PORTAL
+          </div>
+
+          <nav className="space-y-1" aria-label="Member Portal Navigation">
+            {MEMBER_NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeNav === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveNav(item.id);
+                    setActionMessage(null);
+                  }}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13.5px] font-semibold transition-all",
+                    isActive
+                      ? "bg-[#F97316] text-white shadow-[0_6px_14px_rgba(249,115,22,0.25)]"
+                      : "text-[#374151] hover:bg-[#FFF7ED] hover:text-[#111827]"
+                  )}
+                >
+                  <Icon className={cn("h-4 w-4", isActive ? "text-white" : "text-[#4B5563]")} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="border-t border-[#F3F0EC] pt-3">
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13.5px] font-semibold text-[#374151] transition-colors hover:bg-[#FFF7ED] hover:text-[#EA580C]"
+          >
+            <LogOut className="h-4 w-4 text-[#4B5563]" />
+            <span>Logout</span>
+          </button>
+        </div>
+      </aside>
+
+      <main className="relative flex-1 overflow-x-hidden px-6 py-5 lg:px-8">
+        <div className="relative z-10 mx-auto max-w-[1280px]">
+          <header className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h1 className="text-[22px] font-extrabold tracking-tight text-[#111827]">
+                Welcome back, {displayBusinessName} 👋
+              </h1>
+              <p className="mt-0.5 text-[13px] text-[#6B7280]">
+                Manage your business profile, QR code and customer links.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3.5">
+              {!isHydrating && !isAuthenticated ? (
+                <Link
+                  href="/"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#FDBA74] bg-[#FFF7ED] px-3.5 py-1.5 text-[12px] font-semibold text-[#EA580C] transition-colors hover:bg-[#FFEDD5]"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Sign in to manage live profile</span>
+                </Link>
+              ) : null}
+
+              <button
+                type="button"
+                aria-label="Notifications"
+                className="relative flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#1F2937] shadow-[0_2px_8px_rgba(17,24,39,0.03)] ring-1 ring-[#F1EDE8] transition-colors hover:bg-[#FFF7ED]"
+              >
+                <Bell className="h-4 w-4" />
+                <span className="absolute right-2.5 top-2 h-2 w-2 rounded-full bg-[#F97316] ring-2 ring-white" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveNav("business-profile")}
+                className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2 transition-colors hover:bg-white"
+              >
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F97316] text-[13px] font-bold text-white shadow-sm">
+                  {displayInitials}
+                </span>
+                <span className="text-left leading-tight">
+                  <span className="block max-w-[140px] truncate text-[13px] font-bold text-[#111827]">
+                    {displayBusinessName}
+                  </span>
+                  <span className="block text-[11px] text-[#6B7280]">
+                    {isAuthenticated ? "Member" : "Demo Preview"}
+                  </span>
+                </span>
+                <ChevronDown className="h-4 w-4 text-[#6B7280]" />
+              </button>
+            </div>
+          </header>
+
+          {actionMessage ? (
+            <div
+              role="status"
+              className={cn(
+                "mt-4 flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-[13px] font-medium",
+                actionMessage.type === "success"
+                  ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                  : "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
+              )}
+            >
+              {actionMessage.type === "success" ? (
+                <Check className="h-4 w-4 shrink-0" />
+              ) : (
+                <AlertCircle className="h-4 w-4 shrink-0" />
+              )}
+              <span>{actionMessage.text}</span>
+            </div>
+          ) : null}
+
+          {activeNav === "business-profile" ? (
+            <BusinessProfileEditor
+              profile={profile}
+              isAuthenticated={isAuthenticated}
+              onProfileSaved={(updated) => setProfile(updated)}
+              fallbackBannerSrc={displayBannerFallback}
+            />
+          ) : activeNav === "generate-qr" || activeNav === "my-qr-codes" ? (
+            <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1.15fr_0.85fr]">
+              <section className="rounded-[22px] border border-[#F1EDE8] bg-white p-6 shadow-[0_6px_24px_rgba(17,24,39,0.035)]">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F3F4F6] pb-4">
+                  <div>
+                    <h2 className="text-[18px] font-extrabold text-[#111827]">
+                      Permanent Smart QR
+                    </h2>
+                    <p className="mt-0.5 text-[13px] text-[#6B7280]">
+                      One permanent QR code linked to your live business profile.
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      "rounded-full px-3 py-1 text-[12px] font-bold",
+                      isQrBadgeGreen
+                        ? "bg-[#DCFCE7] text-[#15803D]"
+                        : "bg-[#FEF3C7] text-[#B45309]"
+                    )}
+                  >
+                    {displayQrStatus}
+                  </span>
+                </div>
+
+                {isAuthenticated && !qrCode ? (
+                  <div className="mt-6 flex flex-col items-center rounded-2xl border border-dashed border-[#FDBA74] bg-[#FFFBF7] px-6 py-10 text-center">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FFF3E8] text-[#F97316]">
+                      <QrCode className="h-7 w-7" />
+                    </div>
+                    <h3 className="mt-4 text-[16px] font-bold text-[#111827]">
+                      No Permanent QR Generated Yet
+                    </h3>
+                    <p className="mt-1.5 max-w-sm text-[13px] text-[#6B7280]">
+                      Generate your permanent Smart QR once and print it on tables, flyers, or business cards. Update your profile anytime without reprinting.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={generatingQr}
+                      onClick={() => void handleGenerateQr()}
+                      className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#F97316] px-6 text-[13.5px] font-bold text-white shadow-[0_6px_14px_rgba(249,115,22,0.28)] transition-colors hover:bg-[#EA580C] disabled:opacity-65"
+                    >
+                      {generatingQr ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Generating...</span>
+                        </>
+                      ) : (
+                        <>
+                          <QrCode className="h-4 w-4" />
+                          <span>Generate Permanent QR</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-5 space-y-5">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="rounded-xl border border-[#F1EDE8] bg-[#FAF9F7] p-4">
+                        <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6B7280]">
+                          Unique Code
+                        </div>
+                        <div className="mt-1 font-mono text-[15px] font-bold text-[#111827]">
+                          {isAuthenticated ? qrCode?.uniqueCode : "DEMO-ANBU"}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-[#F1EDE8] bg-[#FAF9F7] p-4">
+                        <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6B7280]">
+                          Total Scans
+                        </div>
+                        <div className="mt-1 text-[22px] font-extrabold leading-none text-[#111827]">
+                          {displayScanCount}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-[#F1EDE8] bg-[#FFFBF7] p-4">
+                      <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6B7280]">
+                        Permanent Public URL
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <code className="min-w-0 flex-1 truncate rounded-lg border border-[#F1EDE8] bg-white px-3 py-2 text-[12.5px] font-medium text-[#EA580C]">
+                          {isAuthenticated
+                            ? resolveFullPublicUrl(qrCode)
+                            : "/q/anbu-cafe-demo"}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => void handleShareLink()}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-[12.5px] font-semibold text-[#111827] transition-colors hover:border-[#F97316]/50 hover:bg-[#FFF7ED]"
+                        >
+                          {copiedLink ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-[#15803D]" />
+                              <span className="text-[#15803D]">Copied!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5 text-[#F97316]" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                        {isAuthenticated && qrCode ? (
+                          <Link
+                            href={buildPublicPath(qrCode)}
+                            target="_blank"
+                            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#F97316] px-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#EA580C]"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            <span>Open</span>
+                          </Link>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-3 pt-1">
+                      <button
+                        type="button"
+                        disabled={downloadingFormat !== null}
+                        onClick={() => void handleDownload("png")}
+                        className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#F97316] px-5 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(249,115,22,0.28)] transition-colors hover:bg-[#EA580C] disabled:opacity-65"
+                      >
+                        {downloadingFormat === "png" ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="h-4 w-4" />
+                        )}
+                        <span>Download QR (PNG)</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={downloadingFormat !== null}
+                        onClick={() => void handleDownload("pdf")}
+                        className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-[#E5E7EB] bg-white px-5 text-[13px] font-semibold text-[#111827] transition-colors hover:border-[#F97316]/50 hover:bg-[#FFFBF7] disabled:opacity-65"
+                      >
+                        {downloadingFormat === "pdf" ? (
+                          <Loader2 className="h-4 w-4 animate-spin text-[#F97316]" />
+                        ) : (
+                          <Download className="h-4 w-4 text-[#F97316]" />
+                        )}
+                        <span>Download QR (PDF)</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <section className="flex flex-col items-center justify-center rounded-[22px] border border-[#F1EDE8] bg-white p-6 shadow-[0_6px_24px_rgba(17,24,39,0.035)]">
+                <div className="text-[12px] font-bold uppercase tracking-[0.06em] text-[#EA580C]">
+                  QR Preview
+                </div>
+                <div className="mt-4 flex h-[220px] w-[220px] items-center justify-center rounded-2xl border border-[#F1EDE8] bg-white p-4 shadow-sm">
+                  {qrLoading ? (
+                    <Loader2 className="h-8 w-8 animate-spin text-[#F97316]" />
+                  ) : qrImageUrl ? (
+                    <img
+                      src={qrImageUrl}
+                      alt={`${displayBusinessName} Permanent Smart QR`}
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <QrCodeMatrix />
+                  )}
+                </div>
+                <p className="mt-4 text-center text-[12.5px] text-[#6B7280]">
+                  {displayBusinessName} • {displayCategory}
+                </p>
+              </section>
+            </div>
+          ) : activeNav === "feedbacks" ? (
+            <MemberFeedbackPanel
+              isAuthenticated={isAuthenticated}
+              onTotalCountChange={setFeedbackCount}
+            />
+          ) : activeNav === "settings" ? (
+            <section className="mt-6 rounded-[22px] border border-[#F1EDE8] bg-white p-8 shadow-[0_6px_24px_rgba(17,24,39,0.035)]">
+              <div className="max-w-lg">
+                <h2 className="text-[18px] font-extrabold text-[#111827]">
+                  Portal Settings
+                </h2>
+                <p className="mt-1.5 text-[13.5px] text-[#6B7280]">
+                  Update your business contact details, feedback visibility, and social links anytime from Business Profile.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveNav("business-profile")}
+                  className="mt-5 inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#F97316] px-5 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(249,115,22,0.28)] transition-colors hover:bg-[#EA580C]"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>Go to Business Profile</span>
+                </button>
+              </div>
+            </section>
+          ) : (
+            <div className="mt-6 grid grid-cols-1 items-stretch gap-5 xl:grid-cols-[265px_1fr_260px]">
+              <section className="flex flex-col justify-between overflow-hidden rounded-[22px] border border-[#FBE7D3] bg-gradient-to-b from-[#FFF3E6] via-[#FFF6EC] to-[#FFF9F2] shadow-[0_6px_24px_rgba(17,24,39,0.03)]">
+                <div className="p-5 pb-2">
+                  <h2 className="text-[22px] font-extrabold leading-tight tracking-tight text-[#EA580C]">
+                    Your Business QR
+                  </h2>
+                  <p className="mt-2 text-[13px] font-medium leading-[1.5] text-[#374151]">
+                    Generate, download and share your Smart QR for your business.
+                  </p>
+                </div>
+
+                <div className="mt-2 w-full">
+                  <img
+                    src="/images/member-3d-hero.jpg"
+                    alt="Your Business QR"
+                    className="-scale-x-100 h-auto w-full object-cover object-bottom"
+                    style={{
+                      maskImage:
+                        "linear-gradient(to bottom, transparent 0%, black 14%, black 100%)",
+                      WebkitMaskImage:
+                        "linear-gradient(to bottom, transparent 0%, black 14%, black 100%)",
+                    }}
+                  />
+                </div>
+              </section>
+
+              <div className="flex flex-col gap-5">
+                <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div className="flex items-center gap-3 rounded-[18px] border border-[#F1EDE8] bg-white p-4 shadow-[0_4px_18px_rgba(17,24,39,0.035)]">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFF3E8] text-[#F97316]">
+                      <QrCode className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <div className="text-[12px] font-medium text-[#4B5563]">
+                        My QR Code
+                      </div>
+                      <span
+                        className={cn(
+                          "mt-1 inline-flex rounded-md px-2.5 py-0.5 text-[12px] font-bold",
+                          isQrBadgeGreen
+                            ? "bg-[#DCFCE7] text-[#15803D]"
+                            : "bg-[#FEF3C7] text-[#B45309]"
+                        )}
+                      >
+                        {displayQrStatus}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 rounded-[18px] border border-[#F1EDE8] bg-white p-4 shadow-[0_4px_18px_rgba(17,24,39,0.035)]">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFF3E8] text-[#F97316]">
+                      <BarChart3 className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <div className="text-[12px] font-medium text-[#4B5563]">
+                        Total Scans
+                      </div>
+                      <div className="mt-0.5 text-[24px] font-extrabold leading-tight text-[#111827]">
+                        {displayScanCount}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 rounded-[18px] border border-[#F1EDE8] bg-white p-4 shadow-[0_4px_18px_rgba(17,24,39,0.035)]">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFF3E8] text-[#F97316]">
+                      <MessageSquare className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <div className="text-[12px] font-medium text-[#4B5563]">
+                        Total Feedback
+                      </div>
+                      <div className="mt-0.5 text-[24px] font-extrabold leading-tight text-[#111827]">
+                        {isAuthenticated ? (feedbackCount !== null ? feedbackCount : "—") : 37}
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                <div className="grid flex-1 grid-cols-1 gap-5 md:grid-cols-[0.92fr_1.08fr]">
+                  <section className="flex flex-col justify-between rounded-[20px] border border-[#F1EDE8] bg-white p-5 shadow-[0_4px_18px_rgba(17,24,39,0.035)]">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-[15.5px] font-bold text-[#111827]">
+                        My QR Code
+                      </h2>
+                      {isAuthenticated && qrCode ? (
+                        <Link
+                          href={buildPublicPath(qrCode)}
+                          target="_blank"
+                          className="text-[11.5px] font-semibold text-[#EA580C] hover:underline"
+                        >
+                          Open /q/{qrCode.uniqueCode}
+                        </Link>
+                      ) : null}
+                    </div>
+
+                    <div className="my-3 flex min-h-[156px] items-center justify-center">
+                      {qrLoading ? (
+                        <Loader2 className="h-7 w-7 animate-spin text-[#F97316]" />
+                      ) : qrImageUrl ? (
+                        <img
+                          src={qrImageUrl}
+                          alt={`${displayBusinessName} Smart QR Code`}
+                          className="h-[156px] w-[156px] rounded-xl object-contain"
+                        />
+                      ) : (
+                        <QrCodeMatrix />
+                      )}
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {isAuthenticated && !qrCode ? (
+                        <button
+                          type="button"
+                          disabled={generatingQr}
+                          onClick={() => void handleGenerateQr()}
+                          className="flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#F97316] px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(249,115,22,0.28)] transition-colors hover:bg-[#EA580C] disabled:opacity-65"
+                        >
+                          {generatingQr ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <QrCode className="h-4 w-4" />
+                          )}
+                          <span>Generate Permanent QR</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={downloadingFormat !== null}
+                          onClick={() => void handleDownload("png")}
+                          className="flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#F97316] px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(249,115,22,0.28)] transition-colors hover:bg-[#EA580C] disabled:opacity-65"
+                        >
+                          {downloadingFormat === "png" ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Download className="h-4 w-4" />
+                          )}
+                          <span>Download QR (PNG)</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={downloadingFormat !== null || (isAuthenticated && !qrCode)}
+                        onClick={() => void handleDownload("pdf")}
+                        className="flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#E5E7EB] bg-white px-4 text-[13px] font-semibold text-[#111827] transition-colors hover:border-[#F97316]/50 hover:bg-[#FFFBF7] disabled:opacity-50"
+                      >
+                        {downloadingFormat === "pdf" ? (
+                          <Loader2 className="h-4 w-4 animate-spin text-[#F97316]" />
+                        ) : (
+                          <Download className="h-4 w-4 text-[#F97316]" />
+                        )}
+                        <span>Download QR (PDF)</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleShareLink()}
+                        className="flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#E5E7EB] bg-white px-4 text-[13px] font-semibold text-[#111827] transition-colors hover:border-[#F97316]/50 hover:bg-[#FFFBF7]"
+                      >
+                        {copiedLink ? (
+                          <>
+                            <Check className="h-4 w-4 text-[#15803D]" />
+                            <span className="text-[#15803D]">Copied!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Share2 className="h-4 w-4 text-[#F97316]" />
+                            <span>Share QR Link</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </section>
+
+                  <section className="flex flex-col justify-between rounded-[20px] border border-[#F1EDE8] bg-white p-5 shadow-[0_4px_18px_rgba(17,24,39,0.035)]">
+                    <div>
+                      <h2 className="text-[15.5px] font-bold text-[#111827]">
+                        Business Profile
+                      </h2>
+
+                      <div className="mt-3.5 flex items-center justify-between gap-2.5">
+                        <div className="flex min-w-0 items-center gap-3">
+                          {cardThumbnailSrc ? (
+                            <img
+                              src={cardThumbnailSrc}
+                              alt={displayBusinessName}
+                              className="h-11 w-14 shrink-0 rounded-xl object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-11 w-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F97316] to-[#FB923C] text-[14px] font-extrabold text-white">
+                              {displayInitials}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="truncate text-[15px] font-bold text-[#111827]">
+                              {displayBusinessName}
+                            </div>
+                            <div className="truncate text-[12px] text-[#6B7280]">
+                              {displayCategory}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11.5px] font-bold text-[#15803D]">
+                          Active
+                        </span>
+                      </div>
+
+                      <div className="mt-4 space-y-3 border-t border-[#F3F4F6] pt-4">
+                        <div className="flex items-start gap-2.5">
+                          <Globe className="mt-0.5 h-4 w-4 shrink-0 text-[#374151]" />
+                          <div className="min-w-0">
+                            <div className="text-[12px] font-bold text-[#111827]">Website</div>
+                            {profile.websiteUrl?.trim() ? (
+                              <a
+                                href={profile.websiteUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="block truncate text-[12px] font-medium text-[#EA580C] hover:underline"
+                              >
+                                {profile.websiteUrl}
+                              </a>
+                            ) : (
+                              <div className="text-[12px] text-[#9CA3AF]">Not added yet</div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-start gap-2.5">
+                          <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center text-[14px] font-black leading-none text-[#111827]">
+                            G
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-[12px] font-bold text-[#111827]">
+                              Google Reviews
+                            </div>
+                            {profile.googleReviewUrl?.trim() ? (
+                              <a
+                                href={profile.googleReviewUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="block truncate text-[12px] font-medium text-[#EA580C] hover:underline"
+                              >
+                                {profile.googleReviewUrl}
+                              </a>
+                            ) : (
+                              <div className="text-[12px] text-[#9CA3AF]">Not added yet</div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-start gap-2.5">
+                          <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-[#374151]" />
+                          <div className="min-w-0">
+                            <div className="text-[12px] font-bold text-[#111827]">
+                              Feedback Form
+                            </div>
+                            <div className="text-[12px] font-medium text-[#4B5563]">
+                              {profile.feedbackEnabled ? "Enabled" : "Disabled"}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-start gap-2.5">
+                          <CalendarCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#374151]" />
+                          <div className="min-w-0">
+                            <div className="text-[12px] font-bold text-[#111827]">
+                              Last Updated
+                            </div>
+                            <div className="text-[12px] font-medium text-[#4B5563]">
+                              {displayLastUpdated}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveNav("business-profile")}
+                      className="mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#FDBA74] bg-white px-4 text-[13px] font-semibold text-[#EA580C] transition-colors hover:bg-[#FFF7ED]"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      <span>Edit Business Profile</span>
+                    </button>
+                  </section>
+                </div>
+              </div>
+
+              <section className="flex items-center justify-center">
+                <PhonePreview
+                  businessName={displayBusinessName}
+                  category={displayCategory}
+                  logoUrl={profile.logoUrl}
+                  description={profile.description}
+                  websiteUrl={profile.websiteUrl}
+                  googleReviewUrl={profile.googleReviewUrl}
+                  feedbackUrl={profile.feedbackUrl}
+                  whatsappNumber={profile.whatsappNumber}
+                  contactPhone={profile.contactPhone}
+                  locationUrl={profile.locationUrl}
+                  socialLinks={profile.socialLinks}
+                  feedbackEnabled={profile.feedbackEnabled}
+                  fallbackBannerSrc={displayBannerFallback}
+                />
+              </section>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

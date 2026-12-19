@@ -1,0 +1,62 @@
+import { PrismaClient, UserRole } from '@prisma/client';
+import bcrypt from 'bcryptjs';
+
+const REQUIRED_DB_NAME = 'plcreations_smartqr';
+const REQUIRED_DB_ROLE = 'smartqr_app';
+
+async function main() {
+  const email = (process.env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase();
+  const password = process.env.SUPER_ADMIN_PASSWORD || '';
+
+  if (!email || !password) {
+    console.log(
+      'Skipping Super Admin seed: SUPER_ADMIN_EMAIL and SUPER_ADMIN_PASSWORD are not both set.',
+    );
+    return;
+  }
+
+  if (password.length < 8) {
+    throw new Error('SUPER_ADMIN_PASSWORD must be at least 8 characters long.');
+  }
+
+  const prisma = new PrismaClient();
+  try {
+    const rows = await prisma.$queryRaw`
+      SELECT current_database() AS database_name, current_user AS role_name
+    `;
+    const row = rows[0];
+    if (row?.database_name !== REQUIRED_DB_NAME || row?.role_name !== REQUIRED_DB_ROLE) {
+      throw new Error(
+        `Refusing to seed: connected to database "${row?.database_name ?? 'unknown'}" as role "${row?.role_name ?? 'unknown'}" (expected "${REQUIRED_DB_NAME}" as "${REQUIRED_DB_ROLE}").`,
+      );
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    const admin = await prisma.user.upsert({
+      where: { email },
+      update: {
+        passwordHash,
+        role: UserRole.SUPER_ADMIN,
+        isActive: true,
+      },
+      create: {
+        email,
+        passwordHash,
+        role: UserRole.SUPER_ADMIN,
+        isActive: true,
+      },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        isActive: true,
+      },
+    });
+
+    console.log(`Seeded Super Admin account: ${admin.email} (id=${admin.id}, role=${admin.role})`);
+  } finally {
+    await prisma.$disconnect().catch(() => {});
+  }
+}
+
+await main();
