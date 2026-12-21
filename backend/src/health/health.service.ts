@@ -5,7 +5,9 @@ import { PrismaService } from '../prisma/prisma.service';
 
 interface DbIdentityRow {
   database_name: string;
-  role_name: string;
+  session_role: string;
+  current_role: string;
+  active_role: string;
   can_use_public: boolean;
   can_create_public: boolean;
 }
@@ -27,6 +29,9 @@ export interface DbHealthResponse {
   };
   database?: string;
   role?: string;
+  sessionRole?: string;
+  currentRole?: string;
+  activeRole?: string;
   error?: string;
   timestamp: string;
 }
@@ -56,7 +61,9 @@ export class HealthService {
       const rows = await this.prisma.$queryRaw<DbIdentityRow[]>`
         SELECT
           current_database() AS database_name,
-          current_user AS role_name,
+          session_user AS session_role,
+          current_user AS current_role,
+          current_setting('role') AS active_role,
           has_schema_privilege(current_user, 'public', 'USAGE') AS can_use_public,
           has_schema_privilege(current_user, 'public', 'CREATE') AS can_create_public
       `;
@@ -77,7 +84,7 @@ export class HealthService {
       }
 
       const databaseVerified = row.database_name === expectedDbName;
-      const roleVerified = row.role_name === expectedDbRole;
+      const roleVerified = row.current_role === expectedDbRole;
       const canUsePublic = Boolean(row.can_use_public);
       const canCreatePublic = Boolean(row.can_create_public);
       const healthy = databaseVerified && roleVerified && canUsePublic && canCreatePublic;
@@ -91,7 +98,10 @@ export class HealthService {
           canCreatePublic,
         },
         database: row.database_name,
-        role: row.role_name,
+        role: row.current_role,
+        sessionRole: row.session_role,
+        currentRole: row.current_role,
+        activeRole: row.active_role,
         ...(healthy
           ? {}
           : { error: 'Database isolation or schema privilege verification failed' }),
