@@ -8,6 +8,7 @@ const VALID_ROLE_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 async function main() {
   const email = (process.env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase();
+  const username = (process.env.SUPER_ADMIN_USERNAME || '').trim().toLowerCase() || null;
   const password = process.env.SUPER_ADMIN_PASSWORD || '';
 
   if (!email || !password) {
@@ -63,25 +64,32 @@ async function main() {
     const admin = await prisma.user.upsert({
       where: { email },
       update: {
+        ...(username ? { username } : {}),
         passwordHash,
         role: UserRole.SUPER_ADMIN,
         isActive: true,
+        accountStatus: 'ACTIVE',
       },
       create: {
         email,
+        ...(username ? { username } : {}),
         passwordHash,
         role: UserRole.SUPER_ADMIN,
         isActive: true,
+        accountStatus: 'ACTIVE',
       },
       select: {
         id: true,
         email: true,
+        username: true,
         role: true,
         isActive: true,
       },
     });
 
-    console.log(`Seeded Super Admin account: ${admin.email} (id=${admin.id}, role=${admin.role})`);
+    console.log(
+      `Seeded Super Admin account: ${admin.email} (username=${admin.username ?? 'none'}, id=${admin.id}, role=${admin.role})`,
+    );
   } finally {
     await prisma.$disconnect().catch(() => {});
   }
