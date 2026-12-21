@@ -174,13 +174,13 @@ export function SalesManagementPanel({ isAuthenticated }: SalesManagementPanelPr
     }
   }
 
-  async function handleDecideRequest(id: string, decision: "APPROVE" | "REJECT") {
+  async function handleDecideRequest(id: string, decision: "APPROVED" | "REJECTED") {
     setBanner(null);
     try {
       await decideAdminChangeRequest(id, { decision });
       setBanner({
         type: "success",
-        text: `Change request ${decision === "APPROVE" ? "approved" : "rejected"}.`,
+        text: `Change request ${decision === "APPROVED" ? "approved" : "rejected"}.`,
       });
       const next = await getAdminChangeRequests();
       setRequests(next);
@@ -444,7 +444,7 @@ export function SalesManagementPanel({ isAuthenticated }: SalesManagementPanelPr
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => void handleDecideRequest(req.id, "REJECT")}
+                          onClick={() => void handleDecideRequest(req.id, "REJECTED")}
                           className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 text-[12px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]"
                         >
                           <XCircle className="h-3.5 w-3.5" />
@@ -452,7 +452,7 @@ export function SalesManagementPanel({ isAuthenticated }: SalesManagementPanelPr
                         </button>
                         <button
                           type="button"
-                          onClick={() => void handleDecideRequest(req.id, "APPROVE")}
+                          onClick={() => void handleDecideRequest(req.id, "APPROVED")}
                           className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#15803D] px-3 text-[12px] font-semibold text-white hover:bg-[#166534]"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />

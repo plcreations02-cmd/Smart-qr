@@ -537,14 +537,14 @@ export default function SalesPortalPage() {
     }
   }
 
-  async function handleRequestDecision(id: string, decision: "APPROVE" | "REJECT") {
+  async function handleRequestDecision(id: string, decision: "APPROVED" | "REJECTED") {
     setDecidingRequestId(id);
     setBanner(null);
     try {
       await decideSalesChangeRequest(id, { decision });
       setBanner({
         type: "success",
-        text: `Change request ${decision === "APPROVE" ? "approved" : "rejected"}.`,
+        text: `Change request ${decision === "APPROVED" ? "approved" : "rejected"}.`,
       });
       const updated = await getSalesChangeRequests();
       setChangeRequests(updated);
@@ -1505,7 +1505,7 @@ export default function SalesPortalPage() {
                             <button
                               type="button"
                               disabled={decidingRequestId === req.id}
-                              onClick={() => void handleRequestDecision(req.id, "REJECT")}
+                              onClick={() => void handleRequestDecision(req.id, "REJECTED")}
                               className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 text-[12px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-50"
                             >
                               <XCircle className="h-3.5 w-3.5" />
@@ -1514,7 +1514,7 @@ export default function SalesPortalPage() {
                             <button
                               type="button"
                               disabled={decidingRequestId === req.id}
-                              onClick={() => void handleRequestDecision(req.id, "APPROVE")}
+                              onClick={() => void handleRequestDecision(req.id, "APPROVED")}
                               className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#15803D] px-3 text-[12px] font-semibold text-white hover:bg-[#166534] disabled:opacity-50"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />

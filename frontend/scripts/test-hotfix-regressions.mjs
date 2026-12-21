@@ -81,4 +81,34 @@ assert.ok(
   "Must show data-integrity warning when verification timestamp is missing"
 );
 
-console.log("PASS: 10/10 hotfix & payment-independence regression assertions succeeded.");
+// 7. Ensure change-request decision contracts use APPROVED / REJECTED + resolutionNote
+const adminApiSrc = fs.readFileSync(path.join(root, "frontend/src/lib/admin-api.ts"), "utf8");
+const salesApiSrc = fs.readFileSync(path.join(root, "frontend/src/lib/sales-api.ts"), "utf8");
+const salesMgmtSrc = fs.readFileSync(
+  path.join(root, "frontend/src/components/admin/sales-management-panel.tsx"),
+  "utf8"
+);
+const salesPageSrc = fs.readFileSync(
+  path.join(root, "frontend/src/app/sales/page.tsx"),
+  "utf8"
+);
+assert.ok(
+  adminApiSrc.includes('decision: "APPROVED" | "REJECTED"; resolutionNote?: string'),
+  "decideAdminChangeRequest must require APPROVED | REJECTED and resolutionNote"
+);
+assert.ok(
+  salesApiSrc.includes('decision: "APPROVED" | "REJECTED"; resolutionNote?: string'),
+  "decideSalesChangeRequest must require APPROVED | REJECTED and resolutionNote"
+);
+assert.ok(
+  salesMgmtSrc.includes('handleDecideRequest(req.id, "APPROVED")') &&
+    salesMgmtSrc.includes('handleDecideRequest(req.id, "REJECTED")'),
+  "Super Admin change-request buttons must send APPROVED / REJECTED"
+);
+assert.ok(
+  salesPageSrc.includes('handleRequestDecision(req.id, "APPROVED")') &&
+    salesPageSrc.includes('handleRequestDecision(req.id, "REJECTED")'),
+  "Sales Executive change-request buttons must send APPROVED / REJECTED"
+);
+
+console.log("PASS: 14/14 hotfix, payment-independence & change-request decision assertions succeeded.");

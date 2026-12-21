@@ -260,7 +260,7 @@ export async function getSalesChangeRequests(
 
 export function decideSalesChangeRequest(
   id: string,
-  payload: { decision: "APPROVE" | "REJECT"; reviewNote?: string },
+  payload: { decision: "APPROVED" | "REJECTED"; resolutionNote?: string },
   token?: string
 ): Promise<ChangeRequestItem> {
   return requestJson<ChangeRequestItem>(

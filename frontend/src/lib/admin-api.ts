@@ -767,7 +767,7 @@ export async function getAdminChangeRequests(
 
 export function decideAdminChangeRequest(
   id: string,
-  payload: { decision: "APPROVE" | "REJECT"; reviewNote?: string },
+  payload: { decision: "APPROVED" | "REJECTED"; resolutionNote?: string },
   token?: string
 ): Promise<AdminChangeRequestItem> {
   return requestJson<AdminChangeRequestItem>(
