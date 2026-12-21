@@ -1,12 +1,74 @@
 import { getAuthSession } from "./auth";
 import { env } from "./env";
 
+export type QrThemeKey =
+  | "MODERN_BUSINESS"
+  | "PREMIUM"
+  | "MINIMAL"
+  | "CREATIVE"
+  | "CORPORATE"
+  | "ELEGANT";
+
 export interface SocialLinks {
   instagram?: string | null;
   facebook?: string | null;
   youtube?: string | null;
   linkedin?: string | null;
   twitter?: string | null;
+}
+
+export interface MemberSalesExecutiveRef {
+  id: string;
+  fullName?: string | null;
+  name?: string | null;
+  email?: string | null;
+}
+
+export interface MemberBusinessSite {
+  id: string;
+  businessName: string;
+  category?: string | null;
+  logoUrl?: string | null;
+  bannerUrl?: string | null;
+  qrTheme?: QrThemeKey | string | null;
+  description?: string | null;
+  address?: string | null;
+  qrCode?: {
+    id?: string;
+    uniqueCode: string;
+    publicUrl?: string;
+    isActive?: boolean;
+    scanCount?: number;
+  } | null;
+  uniqueCode?: string | null;
+  publicUrl?: string | null;
+  createdAt?: string | null;
+}
+
+export interface ChangeRequestItem {
+  id: string;
+  fieldName?: string;
+  requestedFields?: string[];
+  currentValue?: string | null;
+  requestedValue?: string | null;
+  reason?: string | null;
+  message?: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED" | string;
+  reviewNote?: string | null;
+  createdAt: string;
+  reviewedAt?: string | null;
+  member?: {
+    id: string;
+    businessName: string;
+    ownerName?: string | null;
+    email?: string | null;
+  } | null;
+}
+
+export interface SubmitChangeRequestPayload {
+  fieldName: string;
+  requestedValue: string;
+  reason: string;
 }
 
 export interface MemberProfile {
@@ -17,6 +79,8 @@ export interface MemberProfile {
   email?: string | null;
   category: string | null;
   logoUrl: string | null;
+  bannerUrl?: string | null;
+  qrTheme?: QrThemeKey | string | null;
   description: string | null;
   websiteUrl: string | null;
   googleReviewUrl: string | null;
@@ -30,10 +94,14 @@ export interface MemberProfile {
   feedbackEnabled: boolean;
   address: string | null;
   applicationStatus?: string;
+  registrationStatus?: string | null;
+  paymentStatus?: string | null;
   decisionNote?: string | null;
   qrSelectedFields?: string[];
   qrConfigConfirmed?: boolean;
   qrConfigConfirmedAt?: string | null;
+  salesExecutive?: MemberSalesExecutiveRef | null;
+  businessSites?: MemberBusinessSite[];
   updatedAt: string | null;
 }
 
@@ -154,6 +222,9 @@ export interface PublicQrBusiness {
   businessName: string;
   category: string | null;
   logoUrl: string | null;
+  bannerUrl?: string | null;
+  qrTheme?: QrThemeKey | string | null;
+  qrSelectedFields?: string[];
   description: string | null;
   email?: string | null;
   mobile?: string | null;
@@ -175,6 +246,9 @@ export interface PublicQrData {
   uniqueCode: string;
   publicUrl: string;
   scanCount: number;
+  qrTheme?: QrThemeKey | string | null;
+  bannerUrl?: string | null;
+  selectedFields?: string[];
   business: PublicQrBusiness;
 }
 
@@ -598,6 +672,75 @@ export async function getAdminFeedbackDetail(
   }
 
   return (await response.json()) as AdminFeedbackItem;
+}
+
+export async function submitChangeRequest(
+  payload: SubmitChangeRequestPayload,
+  token?: string
+): Promise<ChangeRequestItem> {
+  const accessToken = resolveAccessToken(token);
+  const response = await fetch(`${env.apiBaseUrl}/members/me/change-requests`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new MemberApiError(await parseErrorMessage(response), response.status);
+  }
+
+  return (await response.json()) as ChangeRequestItem;
+}
+
+export async function getMyChangeRequests(
+  token?: string
+): Promise<ChangeRequestItem[]> {
+  const accessToken = resolveAccessToken(token);
+  const response = await fetch(`${env.apiBaseUrl}/members/me/change-requests`, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new MemberApiError(await parseErrorMessage(response), response.status);
+  }
+
+  const data = (await response.json()) as
+    | ChangeRequestItem[]
+    | { items?: ChangeRequestItem[] };
+  return Array.isArray(data) ? data : Array.isArray(data.items) ? data.items : [];
+}
+
+export async function getMyBusinessSites(
+  token?: string
+): Promise<MemberBusinessSite[]> {
+  const accessToken = resolveAccessToken(token);
+  const response = await fetch(`${env.apiBaseUrl}/members/me/business-sites`, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+    cache: "no-store",
+  });
+
+  if (response.status === 404) {
+    return [];
+  }
+
+  if (!response.ok) {
+    throw new MemberApiError(await parseErrorMessage(response), response.status);
+  }
+
+  const data = (await response.json()) as
+    | MemberBusinessSite[]
+    | { items?: MemberBusinessSite[] };
+  return Array.isArray(data) ? data : Array.isArray(data.items) ? data.items : [];
 }
 
 export function isValidHttpUrl(value: string): boolean {

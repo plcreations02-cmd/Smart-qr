@@ -41,3 +41,8 @@ Thumbs.db
 playwright-report/
 test-results/
 coverage/
+
+# Uploaded runtime assets
+backend/uploads/
+uploads/
+

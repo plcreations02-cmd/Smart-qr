@@ -45,6 +45,7 @@ export interface CreateRegistrationInput {
   mobile?: string;
   category: BusinessCategory | string;
   address: string;
+  referralCode?: string;
 }
 
 export type CreateRegistrationPayload = CreateRegistrationInput;

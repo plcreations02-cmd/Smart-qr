@@ -9,6 +9,9 @@ import { MembersModule } from './members/members.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { QrModule } from './qr/qr.module';
 import { RegistrationsModule } from './registrations/registrations.module';
+import { RewardsModule } from './rewards/rewards.module';
+import { SalesModule } from './sales/sales.module';
+import { UploadsModule } from './uploads/uploads.module';
 
 @Module({
   imports: [
@@ -24,6 +27,9 @@ import { RegistrationsModule } from './registrations/registrations.module';
     MembersModule,
     QrModule,
     FeedbackModule,
+    UploadsModule,
+    SalesModule,
+    RewardsModule,
   ],
 })
 export class AppModule {}

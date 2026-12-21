@@ -147,6 +147,12 @@ export interface AdminMemberListItem extends SafeMemberProfile {
     createdAt: Date;
   };
   qrCode: Pick<SafeQrCode, 'id' | 'uniqueCode' | 'publicUrl' | 'isActive' | 'scanCount'> | null;
+  createdBySales: {
+    id: string;
+    fullName: string | null;
+    email: string;
+    username: string | null;
+  } | null;
   latestPayment: Pick<
     SafePayment,
     'id' | 'amountInr' | 'status' | 'paymentMethod' | 'transactionRef' | 'submittedAt'
@@ -165,6 +171,12 @@ export interface AdminMemberDetail extends SafeMemberProfile {
     createdAt: Date;
     updatedAt: Date;
   };
+  createdBySales: {
+    id: string;
+    fullName: string | null;
+    email: string;
+    username: string | null;
+  } | null;
   qrCode: SafeQrCode | null;
   payments: SafePayment[];
 }
@@ -761,6 +773,7 @@ export class AdminService {
     let rows: Array<
       SafeMemberProfile & {
         user: AdminMemberListItem['user'];
+        createdBySales: AdminMemberListItem['createdBySales'];
         qrCode: AdminMemberListItem['qrCode'];
         payments: Array<NonNullable<AdminMemberListItem['latestPayment']>>;
       }
@@ -796,6 +809,9 @@ export class AdminService {
           select: {
             ...SAFE_MEMBER_PROFILE_SELECT,
             user: { select: ADMIN_MEMBER_USER_SELECT },
+            createdBySales: {
+              select: { id: true, fullName: true, email: true, username: true },
+            },
             qrCode: {
               select: {
                 id: true,
@@ -831,6 +847,9 @@ export class AdminService {
           select: {
             ...SAFE_MEMBER_PROFILE_SELECT,
             user: { select: ADMIN_MEMBER_USER_SELECT },
+            createdBySales: {
+              select: { id: true, fullName: true, email: true, username: true },
+            },
             qrCode: {
               select: {
                 id: true,
@@ -884,6 +903,9 @@ export class AdminService {
             ...ADMIN_MEMBER_USER_SELECT,
             updatedAt: true,
           },
+        },
+        createdBySales: {
+          select: { id: true, fullName: true, email: true, username: true },
         },
         qrCode: {
           select: SAFE_QR_CODE_SELECT,

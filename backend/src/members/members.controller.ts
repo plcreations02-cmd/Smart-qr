@@ -5,8 +5,8 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { SafeMemberProfile } from '../common/serializers/safe-serializers';
+import { CreateChangeRequestDto } from './dto/create-change-request.dto';
 import { SubmitMemberPaymentDto } from './dto/submit-member-payment.dto';
-import { UpdateProfileDto } from './dto/update-profile.dto';
 import {
   MemberPaymentsResponse,
   MembersService,
@@ -27,9 +27,24 @@ export class MembersController {
   @Patch('me/profile')
   updateMyProfile(
     @Req() req: AuthenticatedRequest,
-    @Body() dto: UpdateProfileDto,
+    @Body() rawBody: Record<string, unknown>,
   ): Promise<SafeMemberProfile> {
-    return this.membersService.updateMyProfile(req.user.id, dto);
+    return this.membersService.updateMyProfile(req.user.id, rawBody);
+  }
+
+  @Get('me/change-requests')
+  getMyChangeRequests(@Req() req: AuthenticatedRequest) {
+    return this.membersService.getMyChangeRequests(req.user.id);
+  }
+
+  @Post('me/change-requests')
+  createChangeRequest(@Req() req: AuthenticatedRequest, @Body() dto: CreateChangeRequestDto) {
+    return this.membersService.createChangeRequest(req.user.id, dto);
+  }
+
+  @Get('me/business-sites')
+  getMyBusinessSites(@Req() req: AuthenticatedRequest) {
+    return this.membersService.getMyBusinessSites(req.user.id);
   }
 
   @Get('me/payments')

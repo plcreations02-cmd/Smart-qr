@@ -175,6 +175,8 @@ export interface AdminRegistrationListItem {
   category: string | null;
   address: string | null;
   applicationStatus: ApplicationStatus;
+  registrationStatus?: string | null;
+  registrationDecisionNote?: string | null;
   decisionNote?: string | null;
   decidedAt?: string | null;
   createdAt: string;
@@ -529,6 +531,213 @@ export function decideAdminRegistration(
       method: "POST",
       body: JSON.stringify(payload),
     },
+    token
+  );
+}
+
+export function decideAdminRegistrationStatus(
+  id: string,
+  payload: RegistrationDecisionPayload,
+  token?: string
+): Promise<AdminRegistrationDetail> {
+  return requestJson<AdminRegistrationDetail>(
+    `/admin/registrations/${encodeURIComponent(id.trim())}/registration-decision`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
+export interface AdminSalesExecutiveItem {
+  id: string;
+  fullName: string;
+  email: string;
+  username?: string | null;
+  phone?: string | null;
+  isActive: boolean;
+  memberCount?: number;
+  counts?: {
+    totalMembers?: number;
+    pendingRegistrations?: number;
+    approvedRegistrations?: number;
+    rejectedRegistrations?: number;
+    paymentVerified?: number;
+    businessSites?: number;
+  };
+  _count?: { assignedMembers?: number; members?: number };
+  createdAt: string;
+}
+
+export interface CreateSalesExecutivePayload {
+  fullName: string;
+  email: string;
+  username?: string;
+  phone?: string;
+  password: string;
+}
+
+export interface UpdateSalesExecutivePayload {
+  fullName?: string;
+  email?: string;
+  username?: string;
+  phone?: string;
+}
+
+export interface AdminSalesReportRow {
+  executiveId: string;
+  fullName: string;
+  email: string;
+  isActive?: boolean;
+  totalMembers: number;
+  approvedRegistrations: number;
+  pendingRegistrations: number;
+  rejectedRegistrations: number;
+  paymentPending: number;
+  paymentVerified: number;
+  businessProfiles: number;
+  qrCodes: number;
+}
+
+export interface AdminChangeRequestItem {
+  id: string;
+  fieldName?: string;
+  requestedFields?: string[];
+  requestedValue?: string | null;
+  reason?: string | null;
+  message?: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED" | string;
+  reviewNote?: string | null;
+  createdAt: string;
+  member?: {
+    id: string;
+    businessName: string;
+    ownerName?: string | null;
+    email?: string | null;
+  } | null;
+  salesExecutive?: {
+    id: string;
+    fullName?: string | null;
+    email?: string | null;
+  } | null;
+}
+
+export async function getAdminSalesExecutives(
+  token?: string
+): Promise<AdminSalesExecutiveItem[]> {
+  const raw = await requestJson<
+    AdminSalesExecutiveItem[] | { items?: AdminSalesExecutiveItem[] }
+  >("/admin/sales-executives", { method: "GET" }, token);
+  return Array.isArray(raw) ? raw : Array.isArray(raw.items) ? raw.items : [];
+}
+
+export function createAdminSalesExecutive(
+  payload: CreateSalesExecutivePayload,
+  token?: string
+): Promise<AdminSalesExecutiveItem> {
+  return requestJson<AdminSalesExecutiveItem>(
+    "/admin/sales-executives",
+    { method: "POST", body: JSON.stringify(payload) },
+    token
+  );
+}
+
+export function updateAdminSalesExecutive(
+  id: string,
+  payload: UpdateSalesExecutivePayload,
+  token?: string
+): Promise<AdminSalesExecutiveItem> {
+  return requestJson<AdminSalesExecutiveItem>(
+    `/admin/sales-executives/${encodeURIComponent(id.trim())}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+    token
+  );
+}
+
+export function updateAdminSalesExecutiveStatus(
+  id: string,
+  isActive: boolean,
+  token?: string
+): Promise<AdminSalesExecutiveItem> {
+  return requestJson<AdminSalesExecutiveItem>(
+    `/admin/sales-executives/${encodeURIComponent(id.trim())}/status`,
+    { method: "PATCH", body: JSON.stringify({ isActive }) },
+    token
+  );
+}
+
+export function resetAdminSalesExecutivePassword(
+  id: string,
+  newPassword: string,
+  token?: string
+): Promise<{ message?: string }> {
+  return requestJson<{ message?: string }>(
+    `/admin/sales-executives/${encodeURIComponent(id.trim())}/reset-password`,
+    { method: "POST", body: JSON.stringify({ newPassword }) },
+    token
+  );
+}
+
+export async function getAdminSalesReports(
+  params?: { from?: string; to?: string; search?: string },
+  token?: string
+): Promise<AdminSalesReportRow[]> {
+  const query = buildQueryString(params);
+  type RawRow = Partial<AdminSalesReportRow> & {
+    total?: number;
+    approved?: number;
+    pending?: number;
+    rejected?: number;
+    businessProfiles?: number;
+    qrCodes?: number;
+    username?: string | null;
+  };
+  const raw = await requestJson<
+    RawRow[] | { rows?: RawRow[]; items?: RawRow[] }
+  >(`/admin/sales-reports${query}`, { method: "GET" }, token);
+  const list = Array.isArray(raw)
+    ? raw
+    : Array.isArray(raw.rows)
+      ? raw.rows
+      : Array.isArray(raw.items)
+        ? raw.items
+        : [];
+  return list.map((r) => ({
+    executiveId: r.executiveId ?? "",
+    fullName: r.fullName ?? r.username ?? r.email ?? "Sales Executive",
+    email: r.email ?? "",
+    isActive: r.isActive,
+    totalMembers: r.totalMembers ?? r.total ?? 0,
+    approvedRegistrations: r.approvedRegistrations ?? r.approved ?? 0,
+    pendingRegistrations: r.pendingRegistrations ?? r.pending ?? 0,
+    rejectedRegistrations: r.rejectedRegistrations ?? r.rejected ?? 0,
+    paymentPending: r.paymentPending ?? 0,
+    paymentVerified: r.paymentVerified ?? 0,
+    businessProfiles: r.businessProfiles ?? 0,
+    qrCodes: r.qrCodes ?? 0,
+  }));
+}
+
+export async function getAdminChangeRequests(
+  status?: string,
+  token?: string
+): Promise<AdminChangeRequestItem[]> {
+  const query = buildQueryString({ status });
+  const raw = await requestJson<
+    AdminChangeRequestItem[] | { items?: AdminChangeRequestItem[] }
+  >(`/admin/change-requests${query}`, { method: "GET" }, token);
+  return Array.isArray(raw) ? raw : Array.isArray(raw.items) ? raw.items : [];
+}
+
+export function decideAdminChangeRequest(
+  id: string,
+  payload: { decision: "APPROVE" | "REJECT"; reviewNote?: string },
+  token?: string
+): Promise<AdminChangeRequestItem> {
+  return requestJson<AdminChangeRequestItem>(
+    `/admin/change-requests/${encodeURIComponent(id.trim())}/resolve`,
+    { method: "POST", body: JSON.stringify(payload) },
     token
   );
 }

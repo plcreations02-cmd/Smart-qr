@@ -12,10 +12,13 @@ import {
   PaymentStatus,
   Prisma,
   UserRole,
+  WalletTransactionStatus,
 } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PAYMENT_AMOUNT_INR } from '../common/serializers/safe-serializers';
 import { PrismaService } from '../prisma/prisma.service';
+import { MEMBER_REFERRAL_REWARD_INR } from '../rewards/rewards.constants';
+import { RewardsService } from '../rewards/rewards.service';
 import { CheckStatusDto } from './dto/check-status.dto';
 import { RegisterMemberDto } from './dto/register-member.dto';
 import { SubmitPaymentDto } from './dto/submit-payment.dto';
@@ -134,7 +137,10 @@ function validateProofUrl(proofUrl: string): void {
 
 @Injectable()
 export class RegistrationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly rewardsService: RewardsService,
+  ) {}
 
   async getPublicConfig(): Promise<PublicRegistrationConfigResponse> {
     const settings = await this.prisma.platformSettings.findUnique({
@@ -229,6 +235,11 @@ export class RegistrationsService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
+        const referrer = dto.referralCode
+          ? await this.rewardsService.resolveReferrerByCode(tx, dto.referralCode)
+          : null;
+        const referralCode = await this.rewardsService.generateUniqueReferralCode(tx);
+
         const user = await tx.user.create({
           data: {
             email,
@@ -258,6 +269,8 @@ export class RegistrationsService {
             contactPhone: dto.contactPhone?.trim() || null,
             locationUrl: dto.locationUrl?.trim() || null,
             address: dto.address?.trim() || null,
+            referralCode,
+            referredByMemberProfileId: referrer?.id ?? null,
             applicationStatus: ApplicationStatus.PENDING_PAYMENT,
           },
           select: {
@@ -267,6 +280,18 @@ export class RegistrationsService {
             createdAt: true,
           },
         });
+
+        if (referrer) {
+          await tx.memberReferral.create({
+            data: {
+              referrerMemberProfileId: referrer.id,
+              referredMemberProfileId: profile.id,
+              referralCodeUsed: referrer.referralCode,
+              rewardAmountInr: MEMBER_REFERRAL_REWARD_INR,
+              status: WalletTransactionStatus.PENDING,
+            },
+          });
+        }
 
         return {
           registrationId: profile.id,

@@ -47,6 +47,9 @@ export class JwtAuthGuard implements CanActivate {
       select: {
         id: true,
         email: true,
+        fullName: true,
+        phone: true,
+        tokenVersion: true,
         role: true,
         isActive: true,
         accountStatus: true,
@@ -58,6 +61,10 @@ export class JwtAuthGuard implements CanActivate {
 
     if (!user) {
       throw new UnauthorizedException('Account is invalid or inactive.');
+    }
+
+    if ((payload.tv ?? 0) !== user.tokenVersion) {
+      throw new UnauthorizedException('Session has expired. Please sign in again.');
     }
 
     if (user.accountStatus === AccountStatus.SUSPENDED) {

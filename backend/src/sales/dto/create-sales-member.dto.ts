@@ -1,0 +1,196 @@
+import { QrTheme } from '@prisma/client';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsArray,
+  IsBoolean,
+  IsEmail,
+  IsEnum,
+  IsObject,
+  IsOptional,
+  IsString,
+  IsUrl,
+  Matches,
+  MaxLength,
+  MinLength,
+  ValidateIf,
+  ValidateNested,
+} from 'class-validator';
+import { STRONG_PASSWORD_REGEX } from '../../auth/dto/change-password.dto';
+import { SocialLinksDto } from '../../members/dto/update-profile.dto';
+
+const emptyStringToNull = ({ value }: { value: unknown }): unknown => {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed === '' ? null : trimmed;
+  }
+  return value;
+};
+
+const isPresent = (_obj: unknown, value: unknown): boolean => value !== null && value !== undefined;
+
+export class CreateSalesMemberDto {
+  @IsEmail()
+  email!: string;
+
+  @IsOptional()
+  @Transform(emptyStringToNull)
+  @ValidateIf(isPresent)
+  @IsString()
+  @Matches(/^[a-zA-Z0-9._-]{3,40}$/, {
+    message: 'username must be 3-40 characters using letters, numbers, dot, underscore, or hyphen.',
+  })
+  username?: string | null;
+
+  @IsString()
+  @MinLength(8)
+  @Matches(STRONG_PASSWORD_REGEX, {
+    message: 'Password must contain uppercase, lowercase, and at least one number.',
+  })
+  password!: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  businessName!: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  ownerName!: string;
+
+  @IsOptional()
+  @Transform(emptyStringToNull)
+  @ValidateIf(isPresent)
+  @IsString()
+  @Matches(/^[0-9+\-\s]{8,20}$/, {
+    message: 'mobile must be 8-20 characters containing only digits, spaces, +, or -',
+  })
+  mobile?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  category?: string;
+
+  @IsOptional()
+  @Transform(emptyStringToNull)
+  @ValidateIf(isPresent)
+  @IsString()
+  @MaxLength(500)
+  logoUrl?: string | null;
+
+  @IsOptional()
+  @IsObject()
+  logoMeta?: Record<string, unknown> | null;
+
+  @IsOptional()
+  @Transform(emptyStringToNull)
+  @ValidateIf(isPresent)
+  @IsString()
+  @MaxLength(500)
+  bannerUrl?: string | null;
+
+  @IsOptional()
+  @IsObject()
+  bannerMeta?: Record<string, unknown> | null;
+
+  @IsOptional()
+  @Transform(emptyStringToNull)
+  @ValidateIf(isPresent)
+  @IsString()
+  @MaxLength(1000)
+  description?: string | null;
+
+  @IsOptional()
+  @Transform(emptyStringToNull)
+  @ValidateIf(isPresent)
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
+  @MaxLength(500)
+  websiteUrl?: string | null;
+
+  @IsOptional()
+  @Transform(emptyStringToNull)
+  @ValidateIf(isPresent)
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
+  @MaxLength(500)
+  googleReviewUrl?: string | null;
+
+  @IsOptional()
+  @Transform(emptyStringToNull)
+  @ValidateIf(isPresent)
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
+  @MaxLength(500)
+  feedbackUrl?: string | null;
+
+  @IsOptional()
+  @Transform(emptyStringToNull)
+  @ValidateIf(isPresent)
+  @IsString()
+  @Matches(/^[0-9+\-\s]{8,20}$/)
+  whatsappNumber?: string | null;
+
+  @IsOptional()
+  @Transform(emptyStringToNull)
+  @ValidateIf(isPresent)
+  @IsString()
+  @Matches(/^[0-9+\-\s]{8,20}$/)
+  contactPhone?: string | null;
+
+  @IsOptional()
+  @Transform(emptyStringToNull)
+  @ValidateIf(isPresent)
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
+  @MaxLength(500)
+  locationUrl?: string | null;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SocialLinksDto)
+  socialLinks?: SocialLinksDto | null;
+
+  @IsOptional()
+  @Transform(emptyStringToNull)
+  @ValidateIf(isPresent)
+  @IsString()
+  @MaxLength(500)
+  openingHours?: string | null;
+
+  @IsOptional()
+  @Transform(emptyStringToNull)
+  @ValidateIf(isPresent)
+  @IsString()
+  @MaxLength(2000)
+  productsServices?: string | null;
+
+  @IsOptional()
+  @Transform(emptyStringToNull)
+  @ValidateIf(isPresent)
+  @IsString()
+  @MaxLength(500)
+  address?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  feedbackEnabled?: boolean;
+
+  @IsOptional()
+  @IsEnum(QrTheme)
+  qrTheme?: QrTheme;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  qrSelectedFields?: string[];
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => {
+    if (typeof value !== 'string') {
+      return value;
+    }
+    const trimmed = value.trim().toUpperCase();
+    return trimmed === '' ? undefined : trimmed;
+  })
+  @IsString()
+  @MaxLength(32)
+  referralCode?: string;
+}

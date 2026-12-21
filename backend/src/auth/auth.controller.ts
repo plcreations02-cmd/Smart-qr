@@ -1,8 +1,9 @@
 import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import { Request } from 'express';
 import { SafeUser } from '../common/serializers/safe-serializers';
-import { AuthService, LoginResponse } from './auth.service';
+import { AuthService, ChangePasswordResponse, LoginResponse } from './auth.service';
 import { AuthenticatedRequest } from './auth.types';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { LoginRateLimiter } from './login-rate-limiter';
@@ -27,5 +28,15 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   getMe(@Req() req: AuthenticatedRequest): Promise<SafeUser> {
     return this.authService.getMe(req.user.id);
+  }
+
+  @Post('change-password')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  changePassword(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: ChangePasswordDto,
+  ): Promise<ChangePasswordResponse> {
+    return this.authService.changePassword(req.user.id, dto);
   }
 }

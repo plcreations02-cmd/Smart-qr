@@ -15,6 +15,7 @@ import {
 } from '../common/serializers/safe-serializers';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtPayload } from './auth.types';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
 
 export interface LoginResponse {
@@ -22,11 +23,19 @@ export interface LoginResponse {
   user: SafeUser;
 }
 
+export interface ChangePasswordResponse {
+  message: string;
+  accessToken: string;
+}
+
 const AUTH_USER_SELECT = {
   id: true,
   email: true,
   username: true,
+  fullName: true,
+  phone: true,
   passwordHash: true,
+  tokenVersion: true,
   role: true,
   isActive: true,
   accountStatus: true,
@@ -98,6 +107,7 @@ export class AuthService {
       sub: user.id,
       email: user.email,
       role: user.role,
+      tv: user.tokenVersion,
     };
 
     const accessToken = await this.jwtService.signAsync(payload);
@@ -106,6 +116,8 @@ export class AuthService {
       id: user.id,
       email: user.email,
       username: user.username,
+      fullName: user.fullName,
+      phone: user.phone,
       role: user.role,
       isActive: user.isActive,
       accountStatus: user.accountStatus,
@@ -117,6 +129,65 @@ export class AuthService {
     return {
       accessToken,
       user: safeUser,
+    };
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto): Promise<ChangePasswordResponse> {
+    if (dto.newPassword !== dto.confirmNewPassword) {
+      throw new BadRequestException('New password and confirmation do not match.');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        passwordHash: true,
+        tokenVersion: true,
+      },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found.');
+    }
+
+    const currentValid = await bcrypt.compare(dto.currentPassword, user.passwordHash);
+    if (!currentValid) {
+      throw new UnauthorizedException('Current password is incorrect.');
+    }
+
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException('New password must be different from your current password.');
+    }
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, 12);
+    const updated = await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash,
+        tokenVersion: { increment: 1 },
+      },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        tokenVersion: true,
+      },
+    });
+
+    const payload: JwtPayload = {
+      sub: updated.id,
+      email: updated.email,
+      role: updated.role,
+      tv: updated.tokenVersion,
+    };
+
+    const accessToken = await this.jwtService.signAsync(payload);
+
+    return {
+      message: 'Password updated successfully.',
+      accessToken,
     };
   }
 

@@ -9,6 +9,7 @@ import {
   BarChart3,
   Bell,
   Briefcase,
+  Building2,
   CalendarCheck,
   Check,
   ChevronDown,
@@ -16,6 +17,7 @@ import {
   CreditCard,
   Download,
   ExternalLink,
+  Gift,
   Globe,
   Home,
   ListChecks,
@@ -27,13 +29,17 @@ import {
   QrCode,
   Settings,
   Share2,
+  Wallet,
 } from "lucide-react";
 import { PlLogo } from "@/components/brand/pl-logo";
+import { ChangePasswordCard } from "@/components/auth/change-password-card";
 import { QrCodeMatrix } from "@/components/member/qr-code-matrix";
 import { PhonePreview } from "@/components/member/phone-preview";
 import { BusinessProfileEditor } from "@/components/member/business-profile-editor";
 import { MemberFeedbackPanel } from "@/components/member/member-feedback-panel";
 import { MemberPaymentPanel } from "@/components/member/member-payment-panel";
+import { MemberReferralPanel } from "@/components/member/member-referral-panel";
+import { MemberWalletPanel } from "@/components/member/member-wallet-panel";
 import { QrContentSelector } from "@/components/member/qr-content-selector";
 import { clearAuthSession, getAuthSession } from "@/lib/auth";
 import {
@@ -41,9 +47,11 @@ import {
   formatShortDateTime,
   generateMyQr,
   getInitials,
+  getMyBusinessSites,
   getMyFeedback,
   getMyProfile,
   getMyQr,
+  type MemberBusinessSite,
   type MemberProfile,
   type MemberQrCode,
 } from "@/lib/member-api";
@@ -56,6 +64,8 @@ const MEMBER_NAV_ITEMS = [
   { id: "qr-content", label: "QR Content", icon: ListChecks },
   { id: "generate-qr", label: "Generate QR", icon: QrCode },
   { id: "my-qr-codes", label: "My QR Codes", icon: QrCode },
+  { id: "wallet", label: "Wallet", icon: Wallet },
+  { id: "refer-earn", label: "Refer & Earn", icon: Gift },
   { id: "feedbacks", label: "Feedbacks", icon: MessageSquare },
   { id: "settings", label: "Settings", icon: Settings },
 ] as const;
@@ -160,6 +170,7 @@ export default function MemberPortalDashboardPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [profile, setProfile] = useState<MemberProfile | null>(null);
   const [qrCode, setQrCode] = useState<MemberQrCode | null>(null);
+  const [businessSites, setBusinessSites] = useState<MemberBusinessSite[]>([]);
   const [feedbackCount, setFeedbackCount] = useState<number | null>(null);
   const [qrImageUrl, setQrImageUrl] = useState<string | null>(null);
   const [qrLoading, setQrLoading] = useState(false);
@@ -238,6 +249,18 @@ export default function MemberPortalDashboardPage() {
 
         setProfile(fetchedProfile);
         setQrCode(fetchedQr);
+        if (Array.isArray(fetchedProfile.businessSites) && fetchedProfile.businessSites.length > 0) {
+          setBusinessSites(fetchedProfile.businessSites);
+        } else {
+          try {
+            const sites = await getMyBusinessSites(session.accessToken);
+            if (active) {
+              setBusinessSites(sites);
+            }
+          } catch {
+            // Optional endpoint; leave empty if unavailable.
+          }
+        }
 
         try {
           const feedbackSummary = await getMyFeedback({ page: 1, limit: 1 });
@@ -784,30 +807,41 @@ export default function MemberPortalDashboardPage() {
                 </p>
               </section>
             </div>
+          ) : activeNav === "wallet" ? (
+            <MemberWalletPanel onOpenReferrals={() => setActiveNav("refer-earn")} />
+          ) : activeNav === "refer-earn" ? (
+            <MemberReferralPanel />
           ) : activeNav === "feedbacks" ? (
             <MemberFeedbackPanel
               isAuthenticated={true}
               onTotalCountChange={setFeedbackCount}
             />
           ) : activeNav === "settings" ? (
-            <section className="mt-6 rounded-[22px] border border-[#F1EDE8] bg-white p-8 shadow-[0_6px_24px_rgba(17,24,39,0.035)]">
-              <div className="max-w-lg">
-                <h2 className="text-[18px] font-extrabold text-[#111827]">
-                  Portal Settings
-                </h2>
-                <p className="mt-1.5 text-[13.5px] text-[#6B7280]">
-                  Update your business contact details, feedback visibility, and social links anytime from Business Profile.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveNav("business-profile")}
-                  className="mt-5 inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#F97316] px-5 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(249,115,22,0.28)] transition-colors hover:bg-[#EA580C]"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  <span>Go to Business Profile</span>
-                </button>
-              </div>
-            </section>
+            <div className="mt-6 space-y-6">
+              <section className="rounded-[22px] border border-[#F1EDE8] bg-white p-6 shadow-[0_6px_24px_rgba(17,24,39,0.035)]">
+                <div className="max-w-lg">
+                  <h2 className="text-[18px] font-extrabold text-[#111827]">
+                    Portal Settings
+                  </h2>
+                  <p className="mt-1.5 text-[13.5px] text-[#6B7280]">
+                    Update your editable business contact details and feedback visibility anytime from Business Profile.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveNav("business-profile")}
+                    className="mt-4 inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#F97316] px-5 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(249,115,22,0.28)] transition-colors hover:bg-[#EA580C]"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    <span>Go to Business Profile</span>
+                  </button>
+                </div>
+              </section>
+
+              <ChangePasswordCard
+                title="Change Password"
+                description="Enter your current password to set a new password. Your session stays signed in automatically."
+              />
+            </div>
           ) : (
             <div className="mt-6 grid grid-cols-1 items-stretch gap-5 xl:grid-cols-[265px_1fr_260px]">
               <section className="flex flex-col justify-between overflow-hidden rounded-[22px] border border-[#FBE7D3] bg-gradient-to-b from-[#FFF3E6] via-[#FFF6EC] to-[#FFF9F2] shadow-[0_6px_24px_rgba(17,24,39,0.03)]">
@@ -1141,6 +1175,67 @@ export default function MemberPortalDashboardPage() {
                   feedbackEnabled={profile.feedbackEnabled}
                 />
               </section>
+
+              {businessSites.length > 0 ? (
+                <section className="col-span-full rounded-[22px] border border-[#F1EDE8] bg-white p-5 shadow-[0_6px_24px_rgba(17,24,39,0.035)]">
+                  <div className="mb-3 flex items-center gap-2">
+                    <Building2 className="h-4 w-4 text-[#F97316]" />
+                    <h2 className="text-[16px] font-extrabold text-[#111827]">
+                      Additional Business Sites ({businessSites.length})
+                    </h2>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                    {businessSites.map((site) => {
+                      const siteCode = site.qrCode?.uniqueCode ?? site.uniqueCode;
+                      return (
+                        <div
+                          key={site.id}
+                          className="flex flex-col justify-between rounded-2xl border border-[#F1EDE8] bg-[#FAF9F7] p-4"
+                        >
+                          <div>
+                            <div className="flex items-center gap-3">
+                              {site.logoUrl ? (
+                                <img
+                                  src={site.logoUrl}
+                                  alt={site.businessName}
+                                  className="h-10 w-10 rounded-xl border border-[#E5E7EB] bg-white object-contain p-0.5"
+                                />
+                              ) : (
+                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFF3E8] text-[13px] font-extrabold text-[#EA580C]">
+                                  {getInitials(site.businessName)}
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <div className="truncate text-[14px] font-bold text-[#111827]">
+                                  {site.businessName}
+                                </div>
+                                <div className="truncate text-[11.5px] text-[#6B7280]">
+                                  {site.category || "Business"} •{" "}
+                                  {site.qrTheme || "MODERN_BUSINESS"}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                          {siteCode ? (
+                            <Link
+                              href={`/q/${encodeURIComponent(siteCode)}`}
+                              target="_blank"
+                              className="mt-3 inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-[#FDBA74] bg-white px-3.5 text-[12px] font-bold text-[#EA580C] transition-colors hover:bg-[#FFF7ED]"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              <span>Open /q/{siteCode}</span>
+                            </Link>
+                          ) : (
+                            <div className="mt-3 text-[11.5px] text-[#9CA3AF]">
+                              QR code pending generation
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ) : null}
             </div>
           )}
         </div>

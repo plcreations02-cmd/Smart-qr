@@ -29,6 +29,7 @@ import {
   PaymentStatus,
   RegistrationDecision,
   decideAdminRegistration,
+  decideAdminRegistrationStatus,
   formatAdminDate,
   formatAdminDateTime,
   formatInr,
@@ -138,6 +139,11 @@ export function RegistrationsPanel({
   const [confirmDecision, setConfirmDecision] = useState<RegistrationDecision | null>(null);
   const [decisionSubmitting, setDecisionSubmitting] = useState<boolean>(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
+  const [regActionSubmitting, setRegActionSubmitting] = useState<RegistrationDecision | null>(null);
+  const [regActionBanner, setRegActionBanner] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     setView(initialView === "payments" ? "payments" : "registrations");
@@ -228,6 +234,34 @@ export function RegistrationsPanel({
     setDecisionNote("");
     setDecisionError(null);
     setConfirmDecision(null);
+    setRegActionBanner(null);
+  };
+
+  const handleRegistrationDecision = async (decision: RegistrationDecision) => {
+    if (!selectedRegId) {
+      return;
+    }
+    setRegActionSubmitting(decision);
+    setRegActionBanner(null);
+    try {
+      const updated = await decideAdminRegistrationStatus(selectedRegId, {
+        decision,
+        decisionNote: decisionNote.trim() || undefined,
+      });
+      setDetail(updated);
+      setRegActionBanner({
+        type: "success",
+        text: `Registration ${decision === "APPROVE" ? "approved" : "rejected"} independently of payment status.`,
+      });
+      await fetchRegistrations();
+    } catch (err) {
+      setRegActionBanner({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to update registration status.",
+      });
+    } finally {
+      setRegActionSubmitting(null);
+    }
   };
 
   const handleConfirmDecision = async () => {
@@ -819,13 +853,73 @@ export function RegistrationsPanel({
                   </div>
                 )}
 
-                {/* Decision Form */}
+                {/* Separate Registration Approval Section */}
+                <div className="rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF]/60 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-bold uppercase tracking-wide text-[#1E3A8A]">
+                        1. Registration Approval (Separate from Payment)
+                      </h4>
+                      <p className="mt-0.5 text-[11.5px] text-[#475569]">
+                        Current registration status:{" "}
+                        <strong className="text-[#0F172A]">
+                          {detail.registrationStatus || detail.applicationStatus}
+                        </strong>
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={regActionSubmitting !== null}
+                        onClick={() => void handleRegistrationDecision("REJECT")}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#FECACA] bg-white px-3 py-1.5 text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-50"
+                      >
+                        {regActionSubmitting === "REJECT" ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <XCircle className="h-3.5 w-3.5" />
+                        )}
+                        Reject Registration
+                      </button>
+                      <button
+                        type="button"
+                        disabled={regActionSubmitting !== null}
+                        onClick={() => void handleRegistrationDecision("APPROVE")}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E3A8A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-50"
+                      >
+                        {regActionSubmitting === "APPROVE" ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                        )}
+                        Approve Registration
+                      </button>
+                    </div>
+                  </div>
+                  {regActionBanner ? (
+                    <div
+                      className={cn(
+                        "mt-2.5 rounded-lg px-3 py-2 text-xs font-medium",
+                        regActionBanner.type === "success"
+                          ? "bg-[#DCFCE7] text-[#15803D]"
+                          : "bg-[#FEE2E2] text-[#B91C1C]"
+                      )}
+                    >
+                      {regActionBanner.text}
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* Payment Decision Form */}
                 <div className="border-t border-[#F1EDE8] pt-4">
+                  <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#9A3412]">
+                    2. Payment Verification &amp; Approval
+                  </h4>
                   <label
                     htmlFor="reg-decision-note"
                     className="block text-xs font-semibold text-[#374151]"
                   >
-                    Decision Note (optional)
+                    Payment Decision Note (optional)
                   </label>
                   <textarea
                     id="reg-decision-note"
@@ -890,7 +984,7 @@ export function RegistrationsPanel({
                         className="inline-flex items-center gap-1.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-2 text-xs font-medium text-[#B91C1C] transition hover:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:opacity-45"
                       >
                         <XCircle className="h-3.5 w-3.5" />
-                        Reject
+                        Reject Payment
                       </button>
                       <button
                         type="button"
@@ -899,7 +993,7 @@ export function RegistrationsPanel({
                         className="inline-flex items-center gap-1.5 rounded-xl bg-[#15803D] px-4 py-2 text-xs font-medium text-white transition hover:bg-[#166534] disabled:cursor-not-allowed disabled:opacity-45"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        Approve
+                        Approve Payment
                       </button>
                     </div>
                   )}

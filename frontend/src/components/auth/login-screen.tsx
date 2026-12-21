@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   BarChart3,
+  Briefcase,
   Building2,
   Check,
   CheckCircle2,
@@ -24,7 +25,7 @@ import { PlLogo } from "@/components/brand/pl-logo";
 import { saveAuthSession, type AuthSession } from "@/lib/auth";
 import { env } from "@/lib/env";
 
-type PortalRole = "super_admin" | "member";
+type PortalRole = "super_admin" | "sales_executive" | "member";
 
 const SCAN_GRID = [
   false, false, false, true, true,
@@ -88,7 +89,9 @@ function isLoginSuccessPayload(payload: unknown): payload is AuthSession {
   return (
     typeof user.id === "string" &&
     typeof user.email === "string" &&
-    (user.role === "SUPER_ADMIN" || user.role === "MEMBER")
+    (user.role === "SUPER_ADMIN" ||
+      user.role === "SALES_EXECUTIVE" ||
+      user.role === "MEMBER")
   );
 }
 
@@ -148,7 +151,12 @@ export function LoginScreen() {
         body: JSON.stringify({
           identifier: trimmedIdentifier,
           password,
-          portalRole: role === "super_admin" ? "SUPER_ADMIN" : "MEMBER",
+          portalRole:
+            role === "super_admin"
+              ? "SUPER_ADMIN"
+              : role === "sales_executive"
+                ? "SALES_EXECUTIVE"
+                : "MEMBER",
         }),
       });
 
@@ -171,7 +179,13 @@ export function LoginScreen() {
         user: payload.user,
       });
 
-      router.push(payload.user.role === "SUPER_ADMIN" ? "/admin" : "/member");
+      router.push(
+        payload.user.role === "SUPER_ADMIN"
+          ? "/admin"
+          : payload.user.role === "SALES_EXECUTIVE"
+            ? "/sales"
+            : "/member"
+      );
     } catch {
       setError("Unable to reach the server. Please check your connection and try again.");
       setIsSubmitting(false);
@@ -407,18 +421,31 @@ export function LoginScreen() {
               </p>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-1">
+            <div className="mt-4 grid grid-cols-3 gap-1 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-1">
               <button
                 type="button"
                 onClick={() => handleRoleChange("super_admin")}
                 className={
                   role === "super_admin"
-                    ? "flex h-10 items-center justify-center gap-2 rounded-lg bg-[#F97316] px-3 text-[13px] font-semibold text-white shadow-sm transition-all"
-                    : "flex h-10 items-center justify-center gap-2 rounded-lg px-3 text-[13px] font-semibold text-[#4B5563] transition-all hover:text-[#111827]"
+                    ? "flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#F97316] px-2 text-[12px] font-semibold text-white shadow-sm transition-all"
+                    : "flex h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] font-semibold text-[#4B5563] transition-all hover:text-[#111827]"
                 }
               >
-                <Building2 className="h-4 w-4 shrink-0" />
-                <span>Super Admin</span>
+                <Building2 className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">Super Admin</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleRoleChange("sales_executive")}
+                className={
+                  role === "sales_executive"
+                    ? "flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#F97316] px-2 text-[12px] font-semibold text-white shadow-sm transition-all"
+                    : "flex h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] font-semibold text-[#4B5563] transition-all hover:text-[#111827]"
+                }
+              >
+                <Briefcase className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">Sales Portal</span>
               </button>
 
               <button
@@ -426,12 +453,12 @@ export function LoginScreen() {
                 onClick={() => handleRoleChange("member")}
                 className={
                   role === "member"
-                    ? "flex h-10 items-center justify-center gap-2 rounded-lg bg-[#F97316] px-3 text-[13px] font-semibold text-white shadow-sm transition-all"
-                    : "flex h-10 items-center justify-center gap-2 rounded-lg px-3 text-[13px] font-semibold text-[#4B5563] transition-all hover:text-[#111827]"
+                    ? "flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#F97316] px-2 text-[12px] font-semibold text-white shadow-sm transition-all"
+                    : "flex h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] font-semibold text-[#4B5563] transition-all hover:text-[#111827]"
                 }
               >
-                <Users className="h-4 w-4 shrink-0" />
-                <span>Member Portal</span>
+                <Users className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">Member Portal</span>
               </button>
             </div>
 

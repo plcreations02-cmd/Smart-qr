@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ApplicationStatus, Prisma } from '@prisma/client';
+import { ApplicationStatus, Prisma, QrTheme } from '@prisma/client';
 import * as PDFDocument from 'pdfkit';
 import * as QRCode from 'qrcode';
 import {
@@ -17,6 +17,7 @@ import {
 } from '../common/serializers/safe-serializers';
 import { ValidatedEnv } from '../config/env.config';
 import { PrismaService } from '../prisma/prisma.service';
+import { RewardsService } from '../rewards/rewards.service';
 import { UpdateQrConfigDto } from './dto/update-qr-config.dto';
 import {
   ALLOWED_QR_FIELDS,
@@ -41,6 +42,7 @@ export interface FilteredPublicBusinessProfile {
   businessName?: string;
   category?: string;
   logoUrl?: string;
+  bannerUrl?: string;
   description?: string;
   mobile?: string;
   whatsappNumber?: string;
@@ -52,6 +54,7 @@ export interface FilteredPublicBusinessProfile {
   openingHours?: string;
   productsServices?: string;
   socialLinks?: Partial<Record<'instagram' | 'facebook' | 'youtube', string>>;
+  qrTheme: QrTheme;
   feedbackEnabled: boolean;
   updatedAt: Date;
 }
@@ -201,6 +204,7 @@ export class QrService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService<ValidatedEnv, true>,
+    private readonly rewardsService: RewardsService,
   ) {}
 
   private generateUniqueCode(): string {
@@ -358,6 +362,9 @@ export class QrService {
     });
 
     if (existing) {
+      if (existing.isActive) {
+        await this.rewardsService.processQualificationRewards(memberProfile.id);
+      }
       return existing;
     }
 
@@ -372,7 +379,7 @@ export class QrService {
       const publicUrl = this.buildPublicUrl(uniqueCode);
 
       try {
-        return await this.prisma.qrCode.create({
+        const created = await this.prisma.qrCode.create({
           data: {
             memberProfileId: memberProfile.id,
             uniqueCode,
@@ -381,6 +388,10 @@ export class QrService {
           },
           select: SAFE_QR_CODE_SELECT,
         });
+        if (created.isActive) {
+          await this.rewardsService.processQualificationRewards(memberProfile.id);
+        }
+        return created;
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
           const targets = this.getUniqueConstraintTargets(error);
@@ -391,6 +402,9 @@ export class QrService {
               select: SAFE_QR_CODE_SELECT,
             });
             if (concurrent) {
+              if (concurrent.isActive) {
+                await this.rewardsService.processQualificationRewards(memberProfile.id);
+              }
               return concurrent;
             }
           }
@@ -639,7 +653,139 @@ export class QrService {
     });
 
     if (!record) {
-      throw new NotFoundException('This Smart QR code was not found.');
+      const site = await this.prisma.businessSite.findUnique({
+        where: { uniqueCode: trimmed },
+        select: {
+          id: true,
+          uniqueCode: true,
+          publicUrl: true,
+          isActive: true,
+          scanCount: true,
+          businessName: true,
+          category: true,
+          logoUrl: true,
+          bannerUrl: true,
+          description: true,
+          whatsappNumber: true,
+          contactPhone: true,
+          address: true,
+          locationUrl: true,
+          websiteUrl: true,
+          googleReviewUrl: true,
+          openingHours: true,
+          productsServices: true,
+          socialLinks: true,
+          qrTheme: true,
+          qrSelectedFields: true,
+          feedbackEnabled: true,
+          updatedAt: true,
+          memberUser: {
+            select: {
+              email: true,
+              isActive: true,
+            },
+          },
+        },
+      });
+
+      if (!site) {
+        throw new NotFoundException('This Smart QR code was not found.');
+      }
+
+      if (!site.isActive || !site.memberUser.isActive) {
+        throw new NotFoundException('This Smart QR code is currently inactive.');
+      }
+
+      await this.prisma.businessSite.update({
+        where: { id: site.id },
+        data: { scanCount: { increment: 1 } },
+      });
+
+      const siteValues = buildFieldValues({
+        businessName: site.businessName,
+        logoUrl: site.logoUrl,
+        description: site.description,
+        category: site.category,
+        mobile: site.contactPhone,
+        whatsappNumber: site.whatsappNumber,
+        address: site.address,
+        locationUrl: site.locationUrl,
+        websiteUrl: site.websiteUrl,
+        socialLinks: site.socialLinks,
+        openingHours: site.openingHours,
+        productsServices: site.productsServices,
+        googleReviewUrl: site.googleReviewUrl,
+        user: { email: site.memberUser.email },
+      });
+
+      const siteSelected = resolveSelectedFields(site.qrSelectedFields, siteValues);
+      const siteSelectedSet = new Set<AllowedQrField>(siteSelected);
+
+      const siteBusiness: FilteredPublicBusinessProfile = {
+        qrTheme: site.qrTheme,
+        feedbackEnabled: site.feedbackEnabled,
+        updatedAt: site.updatedAt,
+      };
+
+      if (site.bannerUrl && site.bannerUrl.trim().length > 0) {
+        siteBusiness.bannerUrl = site.bannerUrl.trim();
+      }
+      if (siteSelectedSet.has('businessName') && siteValues.businessName) {
+        siteBusiness.businessName = siteValues.businessName;
+      }
+      if (siteSelectedSet.has('category') && siteValues.category) {
+        siteBusiness.category = siteValues.category;
+      }
+      if (siteSelectedSet.has('logoUrl') && siteValues.logoUrl) {
+        siteBusiness.logoUrl = siteValues.logoUrl;
+      }
+      if (siteSelectedSet.has('description') && siteValues.description) {
+        siteBusiness.description = siteValues.description;
+      }
+      if (siteSelectedSet.has('mobile') && siteValues.mobile) {
+        siteBusiness.mobile = siteValues.mobile;
+      }
+      if (siteSelectedSet.has('whatsappNumber') && siteValues.whatsappNumber) {
+        siteBusiness.whatsappNumber = siteValues.whatsappNumber;
+      }
+      if (siteSelectedSet.has('email') && siteValues.email) {
+        siteBusiness.email = siteValues.email;
+      }
+      if (siteSelectedSet.has('address') && siteValues.address) {
+        siteBusiness.address = siteValues.address;
+      }
+      if (siteSelectedSet.has('locationUrl') && siteValues.locationUrl) {
+        siteBusiness.locationUrl = siteValues.locationUrl;
+      }
+      if (siteSelectedSet.has('websiteUrl') && siteValues.websiteUrl) {
+        siteBusiness.websiteUrl = siteValues.websiteUrl;
+      }
+      if (siteSelectedSet.has('googleReviewUrl') && siteValues.googleReviewUrl) {
+        siteBusiness.googleReviewUrl = siteValues.googleReviewUrl;
+      }
+      if (siteSelectedSet.has('openingHours') && siteValues.openingHours) {
+        siteBusiness.openingHours = siteValues.openingHours;
+      }
+      if (siteSelectedSet.has('productsServices') && siteValues.productsServices) {
+        siteBusiness.productsServices = siteValues.productsServices;
+      }
+
+      const siteSocial: Partial<Record<'instagram' | 'facebook' | 'youtube', string>> = {};
+      for (const socialKey of SOCIAL_QR_FIELDS) {
+        if (siteSelectedSet.has(socialKey) && siteValues[socialKey]) {
+          siteSocial[socialKey] = siteValues[socialKey]!;
+        }
+      }
+      if (Object.keys(siteSocial).length > 0) {
+        siteBusiness.socialLinks = siteSocial;
+      }
+
+      return {
+        uniqueCode: site.uniqueCode,
+        publicUrl: site.publicUrl,
+        scanCount: site.scanCount + 1,
+        business: siteBusiness,
+      };
     }
 
     if (
@@ -665,9 +811,14 @@ export class QrService {
     const selectedSet = new Set<AllowedQrField>(selectedFields);
 
     const business: FilteredPublicBusinessProfile = {
+      qrTheme: profile.qrTheme,
       feedbackEnabled: profile.feedbackEnabled,
       updatedAt: profile.updatedAt,
     };
+
+    if (profile.bannerUrl && profile.bannerUrl.trim().length > 0) {
+      business.bannerUrl = profile.bannerUrl.trim();
+    }
 
     if (selectedSet.has('businessName') && values.businessName) {
       business.businessName = values.businessName;

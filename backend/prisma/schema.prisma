@@ -9,7 +9,49 @@ datasource db {
 
 enum UserRole {
   SUPER_ADMIN
+  SALES_EXECUTIVE
   MEMBER
+}
+
+enum RegistrationApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum QrTheme {
+  MODERN_BUSINESS
+  PREMIUM
+  MINIMAL
+  CREATIVE
+  CORPORATE
+  ELEGANT
+}
+
+enum ChangeRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum WalletTransactionType {
+  MEMBER_REFERRAL_REWARD
+  SALES_COMMISSION
+  ADMIN_CREDIT
+  ADMIN_DEBIT
+}
+
+enum WalletTransactionStatus {
+  PENDING
+  CREDITED
+  REVERSED
+}
+
+enum WebsiteRewardStatus {
+  LOCKED
+  ELIGIBLE
+  IN_PROGRESS
+  DELIVERED
 }
 
 enum AccountStatus {
@@ -35,7 +77,10 @@ model User {
   id                String        @id @default(cuid())
   email             String        @unique
   username          String?       @unique
+  fullName          String?
+  phone             String?
   passwordHash      String
+  tokenVersion      Int           @default(0)
   role              UserRole      @default(MEMBER)
   isActive          Boolean       @default(false)
   accountStatus     AccountStatus @default(ACTIVE)
@@ -45,12 +90,19 @@ model User {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  memberProfile        MemberProfile?
-  reviewedApplications MemberProfile[]     @relation("ApplicationReviewer")
-  reviewedPayments     PaymentSubmission[] @relation("PaymentReviewer")
-  auditLogs            AuditLog[]          @relation("AuditActor")
+  memberProfile          MemberProfile?
+  walletAccount          WalletAccount?
+  createdMemberProfiles  MemberProfile[]        @relation("SalesExecutiveCreator")
+  createdBusinessSites   BusinessSite[]         @relation("SalesBusinessSiteCreator")
+  memberBusinessSites    BusinessSite[]         @relation("MemberBusinessSites")
+  changeRequests         ProfileChangeRequest[] @relation("MemberChangeRequests")
+  resolvedChangeRequests ProfileChangeRequest[] @relation("ResolvedChangeRequests")
+  reviewedApplications   MemberProfile[]        @relation("ApplicationReviewer")
+  reviewedPayments       PaymentSubmission[]    @relation("PaymentReviewer")
+  auditLogs              AuditLog[]             @relation("AuditActor")
 
   @@index([accountStatus])
+  @@index([role])
   @@map("users")
 }
 
@@ -62,36 +114,124 @@ model MemberProfile {
   ownerName         String
   mobile            String?           @unique
   category          String            @default("General")
-  logoUrl           String?
-  description       String?
-  websiteUrl        String?
-  googleReviewUrl   String?
-  feedbackUrl       String?
-  whatsappNumber    String?
-  contactPhone      String?
+  logoUrl                    String?
+  logoMeta                   Json?
+  bannerUrl                  String?
+  bannerMeta                 Json?
+  description                String?
+  websiteUrl                 String?
+  googleReviewUrl            String?
+  feedbackUrl                String?
+  whatsappNumber             String?
+  contactPhone               String?
+  locationUrl                String?
+  socialLinks                Json?
+  openingHours               String?
+  productsServices           String?
+  qrTheme                    QrTheme                    @default(MODERN_BUSINESS)
+  qrSelectedFields           Json?
+  qrConfigConfirmed          Boolean                    @default(false)
+  qrConfigConfirmedAt        DateTime?
+  feedbackEnabled            Boolean                    @default(true)
+  address                    String?
+  referralCode               String?                    @unique
+  referredByMemberProfileId  String?
+  referredBy                 MemberProfile?             @relation("MemberReferrals", fields: [referredByMemberProfileId], references: [id], onDelete: SetNull)
+  referredMembers            MemberProfile[]            @relation("MemberReferrals")
+  websiteRewardStatus        WebsiteRewardStatus        @default(LOCKED)
+  websiteRewardUnlockedAt    DateTime?
+  websiteRewardNote          String?
+  websiteRewardUpdatedById   String?
+  websiteRewardUpdatedAt     DateTime?
+  createdBySalesId           String?
+  createdBySales             User?                      @relation("SalesExecutiveCreator", fields: [createdBySalesId], references: [id], onDelete: SetNull)
+  registrationApprovalStatus RegistrationApprovalStatus @default(PENDING)
+  registrationDecisionNote   String?
+  registrationReviewedById   String?
+  registrationReviewedAt     DateTime?
+  applicationStatus          ApplicationStatus          @default(PENDING_PAYMENT)
+  decisionNote               String?
+  reviewedById               String?
+  reviewedBy                 User?                      @relation("ApplicationReviewer", fields: [reviewedById], references: [id])
+  reviewedAt                 DateTime?
+  createdAt                  DateTime                   @default(now())
+  updatedAt                  DateTime                   @updatedAt
+
+  payments         PaymentSubmission[]
+  qrCode           QrCode?
+  feedbacks        Feedback[]
+  changeRequests   ProfileChangeRequest[]
+  referralsMade    MemberReferral[]       @relation("ReferrerRelation")
+  referralReceived MemberReferral?        @relation("ReferredRelation")
+
+  @@index([applicationStatus])
+  @@index([createdBySalesId])
+  @@index([registrationApprovalStatus])
+  @@index([referredByMemberProfileId])
+  @@map("member_profiles")
+}
+
+model BusinessSite {
+  id                  String    @id @default(cuid())
+  memberUserId        String
+  memberUser          User      @relation("MemberBusinessSites", fields: [memberUserId], references: [id], onDelete: Cascade)
+  createdBySalesId    String?
+  createdBySales      User?     @relation("SalesBusinessSiteCreator", fields: [createdBySalesId], references: [id], onDelete: SetNull)
+  businessName        String
+  ownerName           String
+  category            String    @default("General")
+  logoUrl             String?
+  logoMeta            Json?
+  bannerUrl           String?
+  bannerMeta          Json?
+  description         String?
+  websiteUrl          String?
+  googleReviewUrl     String?
+  whatsappNumber      String?
+  contactPhone        String?
   locationUrl         String?
+  address             String?
   socialLinks         Json?
   openingHours        String?
   productsServices    String?
+  feedbackEnabled     Boolean   @default(true)
+  qrTheme             QrTheme   @default(MODERN_BUSINESS)
   qrSelectedFields    Json?
-  qrConfigConfirmed   Boolean           @default(false)
+  qrConfigConfirmed   Boolean   @default(false)
   qrConfigConfirmedAt DateTime?
-  feedbackEnabled     Boolean           @default(true)
-  address           String?
-  applicationStatus ApplicationStatus @default(PENDING_PAYMENT)
-  decisionNote      String?
-  reviewedById      String?
-  reviewedBy        User?             @relation("ApplicationReviewer", fields: [reviewedById], references: [id])
-  reviewedAt        DateTime?
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
+  uniqueCode          String    @unique
+  publicUrl           String    @unique
+  isActive            Boolean   @default(true)
+  scanCount           Int       @default(0)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-  payments  PaymentSubmission[]
-  qrCode    QrCode?
-  feedbacks Feedback[]
+  @@index([memberUserId])
+  @@index([createdBySalesId])
+  @@map("business_sites")
+}
 
-  @@index([applicationStatus])
-  @@map("member_profiles")
+model ProfileChangeRequest {
+  id              String              @id @default(cuid())
+  memberProfileId String
+  memberProfile   MemberProfile       @relation(fields: [memberProfileId], references: [id], onDelete: Cascade)
+  requestedById   String
+  requestedBy     User                @relation("MemberChangeRequests", fields: [requestedById], references: [id], onDelete: Cascade)
+  fieldName       String
+  currentValue    String?
+  requestedValue  String
+  reason          String?
+  status          ChangeRequestStatus @default(PENDING)
+  resolvedById    String?
+  resolvedBy      User?               @relation("ResolvedChangeRequests", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolutionNote  String?
+  resolvedAt      DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@index([memberProfileId])
+  @@index([status])
+  @@map("profile_change_requests")
 }
 
 model PaymentSubmission {
@@ -181,4 +321,57 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+model WalletAccount {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  balanceInr     Int      @default(0)
+  totalEarnedInr Int      @default(0)
+  pendingInr     Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  transactions WalletTransaction[]
+
+  @@map("wallet_accounts")
+}
+
+model WalletTransaction {
+  id                    String                  @id @default(cuid())
+  walletId              String
+  wallet                WalletAccount           @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  type                  WalletTransactionType
+  status                WalletTransactionStatus @default(CREDITED)
+  amountInr             Int
+  description           String
+  idempotencyKey        String                  @unique
+  sourceMemberProfileId String?
+  actorId               String?
+  reason                String?
+  createdAt             DateTime                @default(now())
+
+  @@index([walletId, createdAt])
+  @@index([type])
+  @@index([status])
+  @@index([sourceMemberProfileId])
+  @@map("wallet_transactions")
+}
+
+model MemberReferral {
+  id                      String                  @id @default(cuid())
+  referrerMemberProfileId String
+  referrer                MemberProfile           @relation("ReferrerRelation", fields: [referrerMemberProfileId], references: [id], onDelete: Cascade)
+  referredMemberProfileId String                  @unique
+  referred                MemberProfile           @relation("ReferredRelation", fields: [referredMemberProfileId], references: [id], onDelete: Cascade)
+  referralCodeUsed        String
+  rewardAmountInr         Int                     @default(20)
+  status                  WalletTransactionStatus @default(PENDING)
+  creditedAt              DateTime?
+  createdAt               DateTime                @default(now())
+  updatedAt               DateTime                @updatedAt
+
+  @@index([referrerMemberProfileId, status])
+  @@map("member_referrals")
 }

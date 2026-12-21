@@ -98,4 +98,16 @@ export class RegisterMemberDto {
   @IsString()
   @MaxLength(500)
   address?: string;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => {
+    if (typeof value !== 'string') {
+      return value;
+    }
+    const trimmed = value.trim().toUpperCase();
+    return trimmed === '' ? undefined : trimmed;
+  })
+  @IsString()
+  @MaxLength(32)
+  referralCode?: string;
 }

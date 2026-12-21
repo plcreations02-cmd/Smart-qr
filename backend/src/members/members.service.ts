@@ -1,10 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ApplicationStatus, PaymentStatus, Prisma } from '@prisma/client';
+import { ApplicationStatus, ChangeRequestStatus, PaymentStatus, Prisma } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import {
   PAYMENT_AMOUNT_INR,
   SAFE_MEMBER_PROFILE_SELECT,
@@ -13,8 +16,10 @@ import {
   SafePayment,
 } from '../common/serializers/safe-serializers';
 import { PrismaService } from '../prisma/prisma.service';
+import { CreateChangeRequestDto } from './dto/create-change-request.dto';
 import { SubmitMemberPaymentDto } from './dto/submit-member-payment.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { findDisallowedMemberProfileFields } from './member-profile-whitelist.constants';
 
 const MAX_PROOF_URL_LENGTH = 500;
 const MAX_PROOF_IMAGE_BYTES = 512 * 1024;
@@ -33,6 +38,56 @@ export interface SubmitMemberPaymentResponse {
   payment: SafePayment;
   applicationStatus: ApplicationStatus;
 }
+
+export const SAFE_CHANGE_REQUEST_SELECT = {
+  id: true,
+  memberProfileId: true,
+  requestedById: true,
+  fieldName: true,
+  currentValue: true,
+  requestedValue: true,
+  reason: true,
+  status: true,
+  resolvedById: true,
+  resolutionNote: true,
+  resolvedAt: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.ProfileChangeRequestSelect;
+
+export const SAFE_BUSINESS_SITE_SELECT = {
+  id: true,
+  memberUserId: true,
+  createdBySalesId: true,
+  businessName: true,
+  ownerName: true,
+  category: true,
+  logoUrl: true,
+  logoMeta: true,
+  bannerUrl: true,
+  bannerMeta: true,
+  description: true,
+  websiteUrl: true,
+  googleReviewUrl: true,
+  whatsappNumber: true,
+  contactPhone: true,
+  locationUrl: true,
+  address: true,
+  socialLinks: true,
+  openingHours: true,
+  productsServices: true,
+  feedbackEnabled: true,
+  qrTheme: true,
+  qrSelectedFields: true,
+  qrConfigConfirmed: true,
+  qrConfigConfirmedAt: true,
+  uniqueCode: true,
+  publicUrl: true,
+  isActive: true,
+  scanCount: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.BusinessSiteSelect;
 
 function validateMemberProofUrl(proofUrl: string): void {
   if (proofUrl.startsWith('data:')) {
@@ -95,7 +150,32 @@ export class MembersService {
     return profile;
   }
 
-  async updateMyProfile(userId: string, dto: UpdateProfileDto): Promise<SafeMemberProfile> {
+  async updateMyProfile(
+    userId: string,
+    rawBody: Record<string, unknown>,
+  ): Promise<SafeMemberProfile> {
+    if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+      throw new BadRequestException('Invalid request payload.');
+    }
+
+    // Strict 9-field whitelist check BEFORE DTO validation so crafted requests get explicit 403.
+    const disallowedKeys = findDisallowedMemberProfileFields(rawBody);
+    if (disallowedKeys.length > 0) {
+      throw new ForbiddenException(
+        `Members cannot edit locked field(s): ${disallowedKeys.join(', ')}. Submit a correction request instead.`,
+      );
+    }
+
+    const dto = plainToInstance(UpdateProfileDto, rawBody);
+    const errors = await validate(dto, {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+    if (errors.length > 0) {
+      const messages = errors.flatMap((err) => Object.values(err.constraints ?? {}));
+      throw new BadRequestException(messages.length > 0 ? messages.join(' ') : 'Validation failed.');
+    }
+
     const existing = await this.prisma.memberProfile.findUnique({
       where: { userId },
       select: { id: true },
@@ -116,20 +196,8 @@ export class MembersService {
     if (dto.category !== undefined) {
       data.category = dto.category.trim();
     }
-    if (dto.logoUrl !== undefined) {
-      data.logoUrl = dto.logoUrl?.trim() || null;
-    }
-    if (dto.description !== undefined) {
-      data.description = dto.description?.trim() || null;
-    }
-    if (dto.websiteUrl !== undefined) {
-      data.websiteUrl = dto.websiteUrl?.trim() || null;
-    }
-    if (dto.googleReviewUrl !== undefined) {
-      data.googleReviewUrl = dto.googleReviewUrl?.trim() || null;
-    }
-    if (dto.feedbackUrl !== undefined) {
-      data.feedbackUrl = dto.feedbackUrl?.trim() || null;
+    if (dto.feedbackEnabled !== undefined) {
+      data.feedbackEnabled = dto.feedbackEnabled;
     }
     if (dto.whatsappNumber !== undefined) {
       data.whatsappNumber = dto.whatsappNumber?.trim() || null;
@@ -139,27 +207,6 @@ export class MembersService {
     }
     if (dto.locationUrl !== undefined) {
       data.locationUrl = dto.locationUrl?.trim() || null;
-    }
-    if (dto.socialLinks !== undefined) {
-      if (dto.socialLinks === null) {
-        data.socialLinks = Prisma.JsonNull;
-      } else {
-        const sanitized: Record<string, string> = {};
-        const allowedKeys = ['instagram', 'facebook', 'youtube', 'linkedin', 'twitter'] as const;
-        for (const key of allowedKeys) {
-          const val = dto.socialLinks[key];
-          if (typeof val === 'string' && val.trim().length > 0) {
-            sanitized[key] = val.trim();
-          }
-        }
-        data.socialLinks = Object.keys(sanitized).length > 0 ? sanitized : Prisma.JsonNull;
-      }
-    }
-    if (dto.feedbackEnabled !== undefined) {
-      data.feedbackEnabled = dto.feedbackEnabled;
-    }
-    if (dto.address !== undefined) {
-      data.address = dto.address?.trim() || null;
     }
     if (dto.openingHours !== undefined) {
       data.openingHours = dto.openingHours?.trim() || null;
@@ -172,6 +219,84 @@ export class MembersService {
       where: { userId },
       data,
       select: SAFE_MEMBER_PROFILE_SELECT,
+    });
+  }
+
+  async getMyChangeRequests(userId: string) {
+    const profile = await this.prisma.memberProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+
+    if (!profile) {
+      throw new NotFoundException('Member profile not found.');
+    }
+
+    return this.prisma.profileChangeRequest.findMany({
+      where: { memberProfileId: profile.id },
+      orderBy: { createdAt: 'desc' },
+      select: SAFE_CHANGE_REQUEST_SELECT,
+    });
+  }
+
+  async createChangeRequest(userId: string, dto: CreateChangeRequestDto) {
+    const profile = await this.prisma.memberProfile.findUnique({
+      where: { userId },
+      select: {
+        id: true,
+        logoUrl: true,
+        bannerUrl: true,
+        description: true,
+        websiteUrl: true,
+        googleReviewUrl: true,
+        feedbackUrl: true,
+        socialLinks: true,
+        address: true,
+        mobile: true,
+        qrTheme: true,
+      },
+    });
+
+    if (!profile) {
+      throw new NotFoundException('Member profile not found.');
+    }
+
+    const fieldMap: Record<string, unknown> = {
+      logoUrl: profile.logoUrl,
+      bannerUrl: profile.bannerUrl,
+      description: profile.description,
+      websiteUrl: profile.websiteUrl,
+      googleReviewUrl: profile.googleReviewUrl,
+      feedbackUrl: profile.feedbackUrl,
+      socialLinks: profile.socialLinks ? JSON.stringify(profile.socialLinks) : null,
+      address: profile.address,
+      mobile: profile.mobile,
+      qrTheme: profile.qrTheme,
+    };
+
+    const currentVal = fieldMap[dto.fieldName];
+    const currentValue =
+      typeof currentVal === 'string' ? currentVal : currentVal != null ? String(currentVal) : null;
+
+    return this.prisma.profileChangeRequest.create({
+      data: {
+        memberProfileId: profile.id,
+        requestedById: userId,
+        fieldName: dto.fieldName,
+        currentValue,
+        requestedValue: dto.requestedValue.trim(),
+        reason: dto.reason?.trim() || null,
+        status: ChangeRequestStatus.PENDING,
+      },
+      select: SAFE_CHANGE_REQUEST_SELECT,
+    });
+  }
+
+  async getMyBusinessSites(userId: string) {
+    return this.prisma.businessSite.findMany({
+      where: { memberUserId: userId },
+      orderBy: { createdAt: 'desc' },
+      select: SAFE_BUSINESS_SITE_SELECT,
     });
   }
 
