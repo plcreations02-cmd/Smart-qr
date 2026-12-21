@@ -406,12 +406,18 @@ export function formatLeadDateTime(iso?: string | null): string {
 
 /* ---------------- Sales Executive Helpers ---------------- */
 
-function normalizeLeadItem(item: SalesLeadItem): SalesLeadItem {
+export function normalizeSalesLeadItem(item: SalesLeadItem): SalesLeadItem {
   const rec = item as SalesLeadItem & {
     contactName?: string | null;
     postponeReason?: string | null;
     internalAdminNotes?: string | null;
     followUpDate?: string | null;
+    createdBySalesId?: string | null;
+    assignedSalesId?: string | null;
+    createdBySales?: SalesLeadExecutiveSummary | null;
+    assignedSales?: SalesLeadExecutiveSummary | null;
+    convertedMemberProfileId?: string | null;
+    convertedMemberProfile?: SalesLeadMemberSummary | null;
   };
   return {
     ...item,
@@ -419,6 +425,12 @@ function normalizeLeadItem(item: SalesLeadItem): SalesLeadItem {
     reasonForPostponing: item.reasonForPostponing ?? rec.postponeReason ?? null,
     adminNotes: item.adminNotes ?? rec.internalAdminNotes ?? null,
     followUpAt: item.followUpAt ?? rec.followUpDate ?? null,
+    salesExecutiveId:
+      item.salesExecutiveId ?? rec.assignedSalesId ?? rec.createdBySalesId ?? null,
+    salesExecutive:
+      item.salesExecutive ?? rec.assignedSales ?? rec.createdBySales ?? null,
+    convertedMemberId: item.convertedMemberId ?? rec.convertedMemberProfileId ?? null,
+    convertedMember: item.convertedMember ?? rec.convertedMemberProfile ?? null,
   };
 }
 
@@ -436,7 +448,7 @@ export async function getSalesLeads(
     "a Sales Executive"
   );
   const list = Array.isArray(raw) ? raw : Array.isArray(raw.items) ? raw.items : [];
-  return list.map(normalizeLeadItem);
+  return list.map(normalizeSalesLeadItem);
 }
 
 export function createSalesLead(
@@ -505,7 +517,7 @@ export async function getAdminSalesLeads(
   >(`/admin/sales-leads${qs}`, { method: "GET" }, token, "Super Admin");
 
   const rawList = Array.isArray(raw) ? raw : Array.isArray(raw.items) ? raw.items : [];
-  const items = rawList.map(normalizeLeadItem);
+  const items = rawList.map(normalizeSalesLeadItem);
   const rawSummary = !Array.isArray(raw) ? (raw.summary ?? raw.counts) : undefined;
   const computed = computeLeadSummary(items);
 
@@ -536,12 +548,12 @@ export async function getAdminSalesLeads(
   };
 }
 
-export function updateAdminSalesLead(
+export async function updateAdminSalesLead(
   id: string,
   payload: AdminUpdateSalesLeadPayload,
   token?: string
 ): Promise<SalesLeadItem> {
-  return requestJson<SalesLeadItem>(
+  const updated = await requestJson<SalesLeadItem>(
     `/admin/sales-leads/${encodeURIComponent(id.trim())}`,
     {
       method: "PATCH",
@@ -550,6 +562,7 @@ export function updateAdminSalesLead(
     token,
     "Super Admin"
   );
+  return normalizeSalesLeadItem(updated);
 }
 
 export function convertAdminSalesLead(

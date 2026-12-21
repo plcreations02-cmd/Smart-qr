@@ -719,15 +719,50 @@ export async function getAdminSalesReports(
   }));
 }
 
+type RawAdminChangeRequestItem = AdminChangeRequestItem & {
+  resolutionNote?: string | null;
+  memberProfile?: {
+    id: string;
+    businessName: string;
+    ownerName?: string | null;
+    createdBySalesId?: string | null;
+    user?: {
+      id: string;
+      email?: string | null;
+    } | null;
+  } | null;
+};
+
+export function normalizeAdminChangeRequestItem(
+  item: RawAdminChangeRequestItem
+): AdminChangeRequestItem {
+  const profile = item.memberProfile;
+  return {
+    ...item,
+    member:
+      item.member ??
+      (profile
+        ? {
+            id: profile.id,
+            businessName: profile.businessName,
+            ownerName: profile.ownerName ?? null,
+            email: profile.user?.email ?? null,
+          }
+        : null),
+    reviewNote: item.reviewNote ?? item.resolutionNote ?? null,
+  };
+}
+
 export async function getAdminChangeRequests(
   status?: string,
   token?: string
 ): Promise<AdminChangeRequestItem[]> {
   const query = buildQueryString({ status });
   const raw = await requestJson<
-    AdminChangeRequestItem[] | { items?: AdminChangeRequestItem[] }
+    RawAdminChangeRequestItem[] | { items?: RawAdminChangeRequestItem[] }
   >(`/admin/change-requests${query}`, { method: "GET" }, token);
-  return Array.isArray(raw) ? raw : Array.isArray(raw.items) ? raw.items : [];
+  const list = Array.isArray(raw) ? raw : Array.isArray(raw.items) ? raw.items : [];
+  return list.map(normalizeAdminChangeRequestItem);
 }
 
 export function decideAdminChangeRequest(
