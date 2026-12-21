@@ -265,7 +265,6 @@ export function MemberPaymentPanel({
         paymentDate: paymentDate || undefined,
         proofUrl: finalProofUrl,
         proofNote: trimmedNote || undefined,
-        amountInr: registrationFeeInr,
       });
 
       setTransactionRef("");

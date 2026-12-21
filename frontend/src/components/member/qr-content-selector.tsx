@@ -120,6 +120,14 @@ export function QrContentSelector({
   useEffect(() => {
     let active = true;
     async function hydrateConfig() {
+      if (profile.applicationStatus !== "APPROVED") {
+        if (active) {
+          setSelectedFields(normalizeSelectedFields(profile.qrSelectedFields));
+          setIsConfirmed(Boolean(profile.qrConfigConfirmed));
+          setLoading(false);
+        }
+        return;
+      }
       setLoading(true);
       try {
         const config = await getMyQrConfig();
@@ -139,7 +147,7 @@ export function QrContentSelector({
     return () => {
       active = false;
     };
-  }, [profile.qrConfigConfirmed, profile.qrSelectedFields]);
+  }, [profile.applicationStatus, profile.qrConfigConfirmed, profile.qrSelectedFields]);
 
   function toggleField(key: QrFieldKey) {
     if (MANDATORY_KEYS.has(key)) {
