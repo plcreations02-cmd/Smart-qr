@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { REQUIRED_DB_NAME, REQUIRED_DB_ROLE, sanitizeErrorMessage } from '../config/env.config';
 import { PrismaService } from '../prisma/prisma.service';
 
+const FORBIDDEN_DB_ROLES = new Set(['postgres', 'root', 'superuser']);
+
 interface DbIdentityRow {
   database_name: string;
   session_role: string;
@@ -84,7 +86,12 @@ export class HealthService {
       }
 
       const databaseVerified = row.database_name === expectedDbName;
-      const roleVerified = row.current_role === expectedDbRole;
+      const sessionRoleVerified = row.session_role === expectedDbRole;
+      const effectiveRoleVerified =
+        row.current_role === expectedDbRole || row.current_role === REQUIRED_DB_ROLE;
+      const effectiveRoleNotPrivileged = !FORBIDDEN_DB_ROLES.has(row.current_role.toLowerCase());
+      const roleVerified =
+        sessionRoleVerified && effectiveRoleVerified && effectiveRoleNotPrivileged;
       const canUsePublic = Boolean(row.can_use_public);
       const canCreatePublic = Boolean(row.can_create_public);
       const healthy = databaseVerified && roleVerified && canUsePublic && canCreatePublic;
