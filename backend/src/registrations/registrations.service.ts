@@ -29,6 +29,7 @@ export interface RegisterMemberResponse {
   status: ApplicationStatus;
   businessName: string;
   email: string;
+  username: string | null;
   createdAt: Date;
 }
 
@@ -65,6 +66,26 @@ export interface CheckStatusResponse {
 
 function isUniqueConstraintError(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+}
+
+function getUniqueConstraintMessage(error: Prisma.PrismaClientKnownRequestError): string {
+  const target = error.meta?.target;
+  const fields = Array.isArray(target)
+    ? target.map((entry) => String(entry).toLowerCase())
+    : typeof target === 'string'
+      ? [target.toLowerCase()]
+      : [];
+
+  if (fields.some((f) => f.includes('username'))) {
+    return 'This username is already taken. Please choose another username.';
+  }
+  if (fields.some((f) => f.includes('email'))) {
+    return 'An account with this email address already exists.';
+  }
+  if (fields.some((f) => f.includes('mobile'))) {
+    return 'An account with this mobile number already exists.';
+  }
+  return 'An account with this email, username, or mobile number already exists.';
 }
 
 function validateProofUrl(proofUrl: string): void {
@@ -202,6 +223,7 @@ export class RegistrationsService {
 
   async register(dto: RegisterMemberDto): Promise<RegisterMemberResponse> {
     const email = dto.email.trim().toLowerCase();
+    const username = dto.username ? dto.username.trim().toLowerCase() : null;
     const mobile = dto.mobile?.trim() || null;
     const passwordHash = await bcrypt.hash(dto.password, 12);
 
@@ -210,6 +232,7 @@ export class RegistrationsService {
         const user = await tx.user.create({
           data: {
             email,
+            username,
             passwordHash,
             role: UserRole.MEMBER,
             isActive: false,
@@ -218,6 +241,7 @@ export class RegistrationsService {
           select: {
             id: true,
             email: true,
+            username: true,
           },
         });
 
@@ -249,12 +273,15 @@ export class RegistrationsService {
           status: profile.applicationStatus,
           businessName: profile.businessName,
           email: user.email,
+          username: user.username,
           createdAt: profile.createdAt,
         };
       });
     } catch (error) {
       if (isUniqueConstraintError(error)) {
-        throw new ConflictException('An account with this email or mobile number already exists.');
+        throw new ConflictException(
+          getUniqueConstraintMessage(error as Prisma.PrismaClientKnownRequestError),
+        );
       }
       throw error;
     }
@@ -324,6 +351,7 @@ export class RegistrationsService {
             payerName: dto.payerName?.trim() || null,
             proofUrl,
             proofNote: dto.proofNote?.trim() || null,
+            paymentDate: dto.paymentDate ? new Date(dto.paymentDate) : null,
             status: PaymentStatus.SUBMITTED,
           },
           select: {

@@ -14,6 +14,7 @@ export interface MemberProfile {
   businessName: string;
   ownerName: string | null;
   mobile: string | null;
+  email?: string | null;
   category: string | null;
   logoUrl: string | null;
   description: string | null;
@@ -23,10 +24,16 @@ export interface MemberProfile {
   whatsappNumber: string | null;
   contactPhone: string | null;
   locationUrl: string | null;
+  openingHours?: string | null;
+  productsServices?: string | null;
   socialLinks: SocialLinks | null;
   feedbackEnabled: boolean;
   address: string | null;
   applicationStatus?: string;
+  decisionNote?: string | null;
+  qrSelectedFields?: string[];
+  qrConfigConfirmed?: boolean;
+  qrConfigConfirmedAt?: string | null;
   updatedAt: string | null;
 }
 
@@ -42,9 +49,95 @@ export interface UpdateMemberProfilePayload {
   whatsappNumber?: string | null;
   contactPhone?: string | null;
   locationUrl?: string | null;
+  openingHours?: string | null;
+  productsServices?: string | null;
   socialLinks?: SocialLinks | null;
   feedbackEnabled?: boolean;
   address?: string | null;
+}
+
+export type QrFieldKey =
+  | "businessName"
+  | "logoUrl"
+  | "description"
+  | "category"
+  | "mobile"
+  | "whatsappNumber"
+  | "email"
+  | "address"
+  | "locationUrl"
+  | "websiteUrl"
+  | "instagram"
+  | "facebook"
+  | "youtube"
+  | "openingHours"
+  | "productsServices"
+  | "googleReviewUrl";
+
+export interface QrFieldOption {
+  key: QrFieldKey;
+  label: string;
+  mandatory?: boolean;
+  group: string;
+}
+
+export const QR_FIELD_OPTIONS: readonly QrFieldOption[] = [
+  { key: "businessName", label: "Business Name", mandatory: true, group: "Basic Info" },
+  { key: "logoUrl", label: "Business Logo / Banner", group: "Basic Info" },
+  { key: "description", label: "Description", group: "Basic Info" },
+  { key: "category", label: "Category", mandatory: true, group: "Basic Info" },
+  { key: "mobile", label: "Mobile Number", group: "Contact" },
+  { key: "whatsappNumber", label: "WhatsApp Number", group: "Contact" },
+  { key: "email", label: "Email Address", group: "Contact" },
+  { key: "address", label: "Business Address", group: "Location" },
+  { key: "locationUrl", label: "Google Maps Location", group: "Location" },
+  { key: "websiteUrl", label: "Website URL", group: "Links & Social" },
+  { key: "instagram", label: "Instagram", group: "Links & Social" },
+  { key: "facebook", label: "Facebook", group: "Links & Social" },
+  { key: "youtube", label: "YouTube", group: "Links & Social" },
+  { key: "openingHours", label: "Opening Hours", group: "Business Details" },
+  { key: "productsServices", label: "Products & Services", group: "Business Details" },
+  { key: "googleReviewUrl", label: "Google Review Link", group: "Business Details" },
+] as const;
+
+export interface MemberPaymentRecord {
+  id: string;
+  amountInr: number;
+  status: "PENDING" | "VERIFIED" | "REJECTED" | string;
+  paymentMethod: string | null;
+  transactionRef: string | null;
+  payerName?: string | null;
+  paymentDate?: string | null;
+  proofUrl: string | null;
+  note?: string | null;
+  proofNote?: string | null;
+  submittedAt: string;
+  verifiedAt?: string | null;
+}
+
+export interface MemberPaymentsResponse {
+  applicationStatus: string;
+  decisionNote?: string | null;
+  registrationFeeInr: number;
+  payments: MemberPaymentRecord[];
+}
+
+export interface SubmitMyPaymentPayload {
+  transactionRef: string;
+  paymentMethod: "UPI" | "NEFT" | "IMPS" | "BANK_TRANSFER";
+  payerName?: string;
+  paymentDate?: string;
+  proofUrl?: string;
+  proofNote?: string;
+  amountInr?: number;
+}
+
+export interface MemberQrConfigResponse {
+  selectedFields: string[];
+  qrConfigConfirmed: boolean;
+  qrConfigConfirmedAt: string | null;
+  availableOptions?: string[];
+  mandatoryFields?: string[];
 }
 
 export interface MemberQrCode {
@@ -62,12 +155,16 @@ export interface PublicQrBusiness {
   category: string | null;
   logoUrl: string | null;
   description: string | null;
+  email?: string | null;
+  mobile?: string | null;
   websiteUrl: string | null;
   googleReviewUrl: string | null;
   feedbackUrl: string | null;
   whatsappNumber: string | null;
   contactPhone: string | null;
   locationUrl: string | null;
+  openingHours?: string | null;
+  productsServices?: string | null;
   socialLinks: SocialLinks | null;
   feedbackEnabled: boolean;
   address: string | null;
@@ -276,6 +373,98 @@ export async function downloadQrFile(
   }
 
   return response.blob();
+}
+
+export async function getMyPayments(token?: string): Promise<MemberPaymentsResponse> {
+  const accessToken = resolveAccessToken(token);
+  const response = await fetch(`${env.apiBaseUrl}/members/me/payments`, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new MemberApiError(await parseErrorMessage(response), response.status);
+  }
+
+  return (await response.json()) as MemberPaymentsResponse;
+}
+
+export async function submitMyPayment(
+  payload: SubmitMyPaymentPayload,
+  token?: string
+): Promise<MemberPaymentRecord> {
+  const accessToken = resolveAccessToken(token);
+  const response = await fetch(`${env.apiBaseUrl}/members/me/payments`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new MemberApiError(await parseErrorMessage(response), response.status);
+  }
+
+  return (await response.json()) as MemberPaymentRecord;
+}
+
+export async function getMyQrConfig(token?: string): Promise<MemberQrConfigResponse> {
+  const accessToken = resolveAccessToken(token);
+  const response = await fetch(`${env.apiBaseUrl}/members/me/qr/config`, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new MemberApiError(await parseErrorMessage(response), response.status);
+  }
+
+  return (await response.json()) as MemberQrConfigResponse;
+}
+
+export async function updateMyQrConfig(
+  selectedFields: string[],
+  token?: string
+): Promise<MemberQrConfigResponse> {
+  const accessToken = resolveAccessToken(token);
+  const response = await fetch(`${env.apiBaseUrl}/members/me/qr/config`, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ selectedFields }),
+  });
+
+  if (!response.ok) {
+    throw new MemberApiError(await parseErrorMessage(response), response.status);
+  }
+
+  return (await response.json()) as MemberQrConfigResponse;
+}
+
+export async function confirmMyQrConfig(token?: string): Promise<MemberQrConfigResponse> {
+  const accessToken = resolveAccessToken(token);
+  const response = await fetch(`${env.apiBaseUrl}/members/me/qr/config/confirm`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  if (!response.ok) {
+    throw new MemberApiError(await parseErrorMessage(response), response.status);
+  }
+
+  return (await response.json()) as MemberQrConfigResponse;
 }
 
 export async function getPublicQr(code: string): Promise<PublicQrData | null> {

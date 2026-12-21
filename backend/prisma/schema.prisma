@@ -34,6 +34,7 @@ enum PaymentStatus {
 model User {
   id                String        @id @default(cuid())
   email             String        @unique
+  username          String?       @unique
   passwordHash      String
   role              UserRole      @default(MEMBER)
   isActive          Boolean       @default(false)
@@ -68,9 +69,14 @@ model MemberProfile {
   feedbackUrl       String?
   whatsappNumber    String?
   contactPhone      String?
-  locationUrl       String?
-  socialLinks       Json?
-  feedbackEnabled   Boolean           @default(true)
+  locationUrl         String?
+  socialLinks         Json?
+  openingHours        String?
+  productsServices    String?
+  qrSelectedFields    Json?
+  qrConfigConfirmed   Boolean           @default(false)
+  qrConfigConfirmedAt DateTime?
+  feedbackEnabled     Boolean           @default(true)
   address           String?
   applicationStatus ApplicationStatus @default(PENDING_PAYMENT)
   decisionNote      String?
@@ -98,6 +104,7 @@ model PaymentSubmission {
   payerName       String?
   proofUrl        String?
   proofNote       String?
+  paymentDate     DateTime?
   status          PaymentStatus @default(SUBMITTED)
   decisionNote    String?
   reviewedById    String?

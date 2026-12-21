@@ -13,6 +13,21 @@ export class RegisterMemberDto {
   @IsEmail()
   email!: string;
 
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => {
+    if (typeof value !== 'string') {
+      return value;
+    }
+    const trimmed = value.trim().toLowerCase();
+    return trimmed === '' ? undefined : trimmed;
+  })
+  @IsString()
+  @Matches(/^[a-zA-Z0-9._-]{3,40}$/, {
+    message:
+      'username must be 3-40 characters and contain only letters, numbers, dots, underscores, or hyphens.',
+  })
+  username?: string;
+
   @IsString()
   @MinLength(8)
   @MaxLength(72)

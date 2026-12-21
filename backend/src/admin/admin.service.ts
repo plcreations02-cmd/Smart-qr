@@ -79,6 +79,7 @@ export interface AdminRegistrationListItem extends SafeMemberProfile {
   user: {
     id: string;
     email: string;
+    username: string | null;
     isActive: boolean;
     accountStatus: AccountStatus;
     createdAt: Date;
@@ -93,6 +94,7 @@ export interface AdminRegistrationDetail extends SafeMemberProfile {
   user: {
     id: string;
     email: string;
+    username: string | null;
     isActive: boolean;
     accountStatus: AccountStatus;
     createdAt: Date;
@@ -118,6 +120,7 @@ export interface AdminPaymentListItem extends SafePayment {
     user: {
       id: string;
       email: string;
+      username: string | null;
       accountStatus: AccountStatus;
     };
   };
@@ -221,6 +224,7 @@ export interface AuditLogListItem {
 const ADMIN_REGISTRATION_USER_SELECT = {
   id: true,
   email: true,
+  username: true,
   isActive: true,
   accountStatus: true,
   createdAt: true,
@@ -686,6 +690,7 @@ export class AdminService {
                   select: {
                     id: true,
                     email: true,
+                    username: true,
                     accountStatus: true,
                   },
                 },

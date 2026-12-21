@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { Response } from 'express';
 import { AuthenticatedRequest } from '../auth/auth.types';
@@ -6,13 +6,32 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { SafeQrCode } from '../common/serializers/safe-serializers';
-import { QrService } from './qr.service';
+import { UpdateQrConfigDto } from './dto/update-qr-config.dto';
+import { QrConfigResponse, QrService } from './qr.service';
 
 @Controller('members/me/qr')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.MEMBER)
 export class QrController {
   constructor(private readonly qrService: QrService) {}
+
+  @Get('config')
+  getQrConfig(@Req() req: AuthenticatedRequest): Promise<QrConfigResponse> {
+    return this.qrService.getQrConfig(req.user.id);
+  }
+
+  @Patch('config')
+  updateQrConfig(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: UpdateQrConfigDto,
+  ): Promise<QrConfigResponse> {
+    return this.qrService.updateQrConfig(req.user.id, dto);
+  }
+
+  @Post('config/confirm')
+  confirmQrConfig(@Req() req: AuthenticatedRequest): Promise<QrConfigResponse> {
+    return this.qrService.confirmQrConfig(req.user.id);
+  }
 
   @Post()
   getOrCreateMemberQr(@Req() req: AuthenticatedRequest): Promise<SafeQrCode> {

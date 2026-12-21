@@ -6,13 +6,16 @@ import { useParams } from "next/navigation";
 import {
   CheckCircle2,
   ChevronRight,
+  Clock,
   ExternalLink,
   Globe,
   Loader2,
+  Mail,
   MapPin,
   MessageCircle,
   MessageSquare,
   Navigation,
+  Package,
   PhoneCall,
   QrCode,
   Star,
@@ -176,7 +179,12 @@ export default function PublicQrScanPage() {
   const feedbackUrl = business.feedbackEnabled ? safeHttpUrl(business.feedbackUrl) : "";
   const whatsappDigits = sanitizeWhatsappDigits(business.whatsappNumber);
   const contactPhone = business.contactPhone?.trim();
-  const sanitizedTel = contactPhone ? sanitizeTelHref(contactPhone) : "";
+  const mobile = business.mobile?.trim();
+  const primaryPhone = contactPhone || mobile || "";
+  const sanitizedTel = primaryPhone ? sanitizeTelHref(primaryPhone) : "";
+  const email = business.email?.trim() || "";
+  const openingHours = business.openingHours?.trim() || "";
+  const productsServices = business.productsServices?.trim() || "";
   const locationUrl = safeHttpUrl(business.locationUrl);
   const address = business.address?.trim();
   const displayedRating = hoveredRating || rating;
@@ -325,15 +333,27 @@ export default function PublicQrScanPage() {
     });
   }
 
-  if (contactPhone && sanitizedTel) {
+  if (primaryPhone && sanitizedTel) {
     actions.push({
       key: "call",
-      label: "Call",
-      subtitle: contactPhone,
+      label: contactPhone ? "Call" : "Mobile",
+      subtitle: primaryPhone,
       href: `tel:${sanitizedTel}`,
       external: false,
       icon: <PhoneCall className="h-5 w-5 text-[#111827]" />,
       iconBg: "bg-[#F3F4F6]",
+    });
+  }
+
+  if (email) {
+    actions.push({
+      key: "email",
+      label: "Email",
+      subtitle: email,
+      href: `mailto:${email}`,
+      external: false,
+      icon: <Mail className="h-5 w-5 text-[#2563EB]" />,
+      iconBg: "bg-[#DBEAFE]",
     });
   }
 
@@ -434,6 +454,34 @@ export default function PublicQrScanPage() {
                 </div>
                 <p className="mt-0.5 text-[13px] leading-snug text-[#374151]">
                   {address}
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          {openingHours ? (
+            <div className="mt-3 flex items-start gap-3 rounded-2xl border border-[#F1EDE8] bg-white px-4 py-3.5">
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#F97316]" />
+              <div>
+                <div className="text-[11.5px] font-bold uppercase tracking-[0.04em] text-[#6B7280]">
+                  Opening Hours
+                </div>
+                <p className="mt-0.5 text-[13px] leading-snug text-[#374151] whitespace-pre-line">
+                  {openingHours}
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          {productsServices ? (
+            <div className="mt-3 flex items-start gap-3 rounded-2xl border border-[#F1EDE8] bg-white px-4 py-3.5">
+              <Package className="mt-0.5 h-4 w-4 shrink-0 text-[#F97316]" />
+              <div>
+                <div className="text-[11.5px] font-bold uppercase tracking-[0.04em] text-[#6B7280]">
+                  Products &amp; Services
+                </div>
+                <p className="mt-0.5 text-[13px] leading-snug text-[#374151] whitespace-pre-line">
+                  {productsServices}
                 </p>
               </div>
             </div>

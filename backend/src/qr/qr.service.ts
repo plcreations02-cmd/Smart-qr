@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   InternalServerErrorException,
@@ -11,18 +12,55 @@ import * as PDFDocument from 'pdfkit';
 import * as QRCode from 'qrcode';
 import {
   PUBLIC_BUSINESS_PROFILE_SELECT,
-  PublicBusinessProfile,
   SAFE_QR_CODE_SELECT,
   SafeQrCode,
 } from '../common/serializers/safe-serializers';
 import { ValidatedEnv } from '../config/env.config';
 import { PrismaService } from '../prisma/prisma.service';
+import { UpdateQrConfigDto } from './dto/update-qr-config.dto';
+import {
+  ALLOWED_QR_FIELDS,
+  ALLOWED_QR_FIELD_SET,
+  AllowedQrField,
+  MANDATORY_QR_FIELDS,
+  QR_FIELD_METADATA,
+  QrFieldMetadata,
+  SOCIAL_QR_FIELDS,
+} from './qr-fields.constants';
+
+export interface QrConfigResponse {
+  options: readonly QrFieldMetadata[];
+  selectedFields: AllowedQrField[];
+  qrConfigConfirmed: boolean;
+  qrConfigConfirmedAt: Date | null;
+  applicationStatus: ApplicationStatus;
+  values: Record<AllowedQrField, string | null>;
+}
+
+export interface FilteredPublicBusinessProfile {
+  businessName?: string;
+  category?: string;
+  logoUrl?: string;
+  description?: string;
+  mobile?: string;
+  whatsappNumber?: string;
+  email?: string;
+  address?: string;
+  locationUrl?: string;
+  websiteUrl?: string;
+  googleReviewUrl?: string;
+  openingHours?: string;
+  productsServices?: string;
+  socialLinks?: Partial<Record<'instagram' | 'facebook' | 'youtube', string>>;
+  feedbackEnabled: boolean;
+  updatedAt: Date;
+}
 
 export interface PublicQrProfileResponse {
   uniqueCode: string;
   publicUrl: string;
   scanCount: number;
-  business: PublicBusinessProfile;
+  business: FilteredPublicBusinessProfile;
 }
 
 export interface QrDownloadResult {
@@ -32,6 +70,131 @@ export interface QrDownloadResult {
 
 const UNIQUE_CODE_PATTERN = /^[A-Za-z0-9_-]{8,32}$/;
 const MAX_CODE_GENERATION_ATTEMPTS = 3;
+
+const QR_CONFIG_PROFILE_SELECT = {
+  id: true,
+  applicationStatus: true,
+  qrSelectedFields: true,
+  qrConfigConfirmed: true,
+  qrConfigConfirmedAt: true,
+  businessName: true,
+  logoUrl: true,
+  description: true,
+  category: true,
+  mobile: true,
+  whatsappNumber: true,
+  address: true,
+  locationUrl: true,
+  websiteUrl: true,
+  socialLinks: true,
+  openingHours: true,
+  productsServices: true,
+  googleReviewUrl: true,
+  user: {
+    select: {
+      email: true,
+      isActive: true,
+    },
+  },
+} satisfies Prisma.MemberProfileSelect;
+
+type QrConfigProfileRow = Prisma.MemberProfileGetPayload<{
+  select: typeof QR_CONFIG_PROFILE_SELECT;
+}>;
+
+function cleanString(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function extractSocialMap(raw: Prisma.JsonValue | null | undefined): Record<string, string | null> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const obj = raw as Record<string, unknown>;
+  const result: Record<string, string | null> = {};
+  for (const key of SOCIAL_QR_FIELDS) {
+    result[key] = cleanString(obj[key]);
+  }
+  return result;
+}
+
+function buildFieldValues(profile: {
+  businessName: string;
+  logoUrl: string | null;
+  description: string | null;
+  category: string;
+  mobile: string | null;
+  whatsappNumber: string | null;
+  address: string | null;
+  locationUrl: string | null;
+  websiteUrl: string | null;
+  socialLinks: Prisma.JsonValue | null;
+  openingHours: string | null;
+  productsServices: string | null;
+  googleReviewUrl: string | null;
+  user: { email: string };
+}): Record<AllowedQrField, string | null> {
+  const social = extractSocialMap(profile.socialLinks);
+  return {
+    businessName: cleanString(profile.businessName),
+    logoUrl: cleanString(profile.logoUrl),
+    description: cleanString(profile.description),
+    category: cleanString(profile.category),
+    mobile: cleanString(profile.mobile),
+    whatsappNumber: cleanString(profile.whatsappNumber),
+    email: cleanString(profile.user.email),
+    address: cleanString(profile.address),
+    locationUrl: cleanString(profile.locationUrl),
+    websiteUrl: cleanString(profile.websiteUrl),
+    instagram: social.instagram ?? null,
+    facebook: social.facebook ?? null,
+    youtube: social.youtube ?? null,
+    openingHours: cleanString(profile.openingHours),
+    productsServices: cleanString(profile.productsServices),
+    googleReviewUrl: cleanString(profile.googleReviewUrl),
+  };
+}
+
+function resolveSelectedFields(
+  rawSelected: Prisma.JsonValue | null | undefined,
+  values: Record<AllowedQrField, string | null>,
+): AllowedQrField[] {
+  if (Array.isArray(rawSelected)) {
+    const selectedSet = new Set<AllowedQrField>();
+    for (const mandatory of MANDATORY_QR_FIELDS) {
+      selectedSet.add(mandatory);
+    }
+    for (const entry of rawSelected) {
+      if (typeof entry === 'string' && ALLOWED_QR_FIELD_SET.has(entry)) {
+        selectedSet.add(entry as AllowedQrField);
+      }
+    }
+    return ALLOWED_QR_FIELDS.filter((key) => selectedSet.has(key));
+  }
+
+  return ALLOWED_QR_FIELDS.filter(
+    (key) =>
+      (MANDATORY_QR_FIELDS as readonly string[]).includes(key) ||
+      (values[key] !== null && values[key]!.length > 0),
+  );
+}
+
+function toQrConfigResponse(profile: QrConfigProfileRow): QrConfigResponse {
+  const values = buildFieldValues(profile);
+  const selectedFields = resolveSelectedFields(profile.qrSelectedFields, values);
+  return {
+    options: QR_FIELD_METADATA,
+    selectedFields,
+    qrConfigConfirmed: profile.qrConfigConfirmed,
+    qrConfigConfirmedAt: profile.qrConfigConfirmedAt,
+    applicationStatus: profile.applicationStatus,
+    values,
+  };
+}
 
 @Injectable()
 export class QrService {
@@ -60,12 +223,109 @@ export class QrService {
     return [];
   }
 
+  async getQrConfig(userId: string): Promise<QrConfigResponse> {
+    const profile = await this.prisma.memberProfile.findUnique({
+      where: { userId },
+      select: QR_CONFIG_PROFILE_SELECT,
+    });
+
+    if (!profile) {
+      throw new NotFoundException('Member profile not found.');
+    }
+
+    return toQrConfigResponse(profile);
+  }
+
+  async updateQrConfig(userId: string, dto: UpdateQrConfigDto): Promise<QrConfigResponse> {
+    const profile = await this.prisma.memberProfile.findUnique({
+      where: { userId },
+      select: {
+        id: true,
+        applicationStatus: true,
+      },
+    });
+
+    if (!profile) {
+      throw new NotFoundException('Member profile not found.');
+    }
+
+    if (profile.applicationStatus !== ApplicationStatus.APPROVED) {
+      throw new ForbiddenException(
+        'Only approved members can configure Smart QR content fields.',
+      );
+    }
+
+    const unknownFields = dto.selectedFields.filter(
+      (field) => typeof field !== 'string' || !ALLOWED_QR_FIELD_SET.has(field),
+    );
+    if (unknownFields.length > 0) {
+      throw new BadRequestException(
+        `Custom or unknown QR fields are not allowed: ${unknownFields.join(', ')}`,
+      );
+    }
+
+    const missingMandatory = MANDATORY_QR_FIELDS.filter(
+      (field) => !dto.selectedFields.includes(field),
+    );
+    if (missingMandatory.length > 0) {
+      throw new BadRequestException(
+        `Mandatory QR fields must be selected: ${missingMandatory.join(', ')}`,
+      );
+    }
+
+    const uniqueSet = new Set(dto.selectedFields as AllowedQrField[]);
+    const deduplicated = ALLOWED_QR_FIELDS.filter((key) => uniqueSet.has(key));
+
+    const updated = await this.prisma.memberProfile.update({
+      where: { userId },
+      data: {
+        qrSelectedFields: deduplicated,
+      },
+      select: QR_CONFIG_PROFILE_SELECT,
+    });
+
+    return toQrConfigResponse(updated);
+  }
+
+  async confirmQrConfig(userId: string): Promise<QrConfigResponse> {
+    const profile = await this.prisma.memberProfile.findUnique({
+      where: { userId },
+      select: QR_CONFIG_PROFILE_SELECT,
+    });
+
+    if (!profile) {
+      throw new NotFoundException('Member profile not found.');
+    }
+
+    if (profile.applicationStatus !== ApplicationStatus.APPROVED) {
+      throw new ForbiddenException(
+        'Only approved members can confirm Smart QR content configuration.',
+      );
+    }
+
+    const values = buildFieldValues(profile);
+    const resolvedFields = resolveSelectedFields(profile.qrSelectedFields, values);
+
+    const updated = await this.prisma.memberProfile.update({
+      where: { userId },
+      data: {
+        qrSelectedFields: resolvedFields,
+        qrConfigConfirmed: true,
+        qrConfigConfirmedAt: new Date(),
+      },
+      select: QR_CONFIG_PROFILE_SELECT,
+    });
+
+    return toQrConfigResponse(updated);
+  }
+
   async getOrCreateMemberQr(userId: string): Promise<SafeQrCode> {
     const memberProfile = await this.prisma.memberProfile.findUnique({
       where: { userId },
       select: {
         id: true,
         applicationStatus: true,
+        qrConfigConfirmed: true,
         businessName: true,
         user: {
           select: {
@@ -84,6 +344,12 @@ export class QrService {
       !memberProfile.user.isActive
     ) {
       throw new ForbiddenException('Only approved active members can generate a permanent Smart QR.');
+    }
+
+    if (!memberProfile.qrConfigConfirmed) {
+      throw new ForbiddenException(
+        'Please select and confirm the fields to display on your Smart QR before generating it.',
+      );
     }
 
     const existing = await this.prisma.qrCode.findUnique({
@@ -358,9 +624,12 @@ export class QrService {
         memberProfile: {
           select: {
             ...PUBLIC_BUSINESS_PROFILE_SELECT,
+            mobile: true,
+            qrSelectedFields: true,
             applicationStatus: true,
             user: {
               select: {
+                email: true,
                 isActive: true,
               },
             },
@@ -390,14 +659,71 @@ export class QrService {
       },
     });
 
-    const { applicationStatus: _status, user: _user, ...publicBusinessFields } =
-      record.memberProfile;
+    const profile = record.memberProfile;
+    const values = buildFieldValues(profile);
+    const selectedFields = resolveSelectedFields(profile.qrSelectedFields, values);
+    const selectedSet = new Set<AllowedQrField>(selectedFields);
+
+    const business: FilteredPublicBusinessProfile = {
+      feedbackEnabled: profile.feedbackEnabled,
+      updatedAt: profile.updatedAt,
+    };
+
+    if (selectedSet.has('businessName') && values.businessName) {
+      business.businessName = values.businessName;
+    }
+    if (selectedSet.has('category') && values.category) {
+      business.category = values.category;
+    }
+    if (selectedSet.has('logoUrl') && values.logoUrl) {
+      business.logoUrl = values.logoUrl;
+    }
+    if (selectedSet.has('description') && values.description) {
+      business.description = values.description;
+    }
+    if (selectedSet.has('mobile') && values.mobile) {
+      business.mobile = values.mobile;
+    }
+    if (selectedSet.has('whatsappNumber') && values.whatsappNumber) {
+      business.whatsappNumber = values.whatsappNumber;
+    }
+    if (selectedSet.has('email') && values.email) {
+      business.email = values.email;
+    }
+    if (selectedSet.has('address') && values.address) {
+      business.address = values.address;
+    }
+    if (selectedSet.has('locationUrl') && values.locationUrl) {
+      business.locationUrl = values.locationUrl;
+    }
+    if (selectedSet.has('websiteUrl') && values.websiteUrl) {
+      business.websiteUrl = values.websiteUrl;
+    }
+    if (selectedSet.has('googleReviewUrl') && values.googleReviewUrl) {
+      business.googleReviewUrl = values.googleReviewUrl;
+    }
+    if (selectedSet.has('openingHours') && values.openingHours) {
+      business.openingHours = values.openingHours;
+    }
+    if (selectedSet.has('productsServices') && values.productsServices) {
+      business.productsServices = values.productsServices;
+    }
+
+    const filteredSocial: Partial<Record<'instagram' | 'facebook' | 'youtube', string>> = {};
+    for (const socialKey of SOCIAL_QR_FIELDS) {
+      if (selectedSet.has(socialKey) && values[socialKey]) {
+        filteredSocial[socialKey] = values[socialKey]!;
+      }
+    }
+    if (Object.keys(filteredSocial).length > 0) {
+      business.socialLinks = filteredSocial;
+    }
 
     return {
       uniqueCode: record.uniqueCode,
       publicUrl: record.publicUrl,
       scanCount: record.scanCount + 1,
-      business: publicBusinessFields,
+      business,
     };
   }
 }

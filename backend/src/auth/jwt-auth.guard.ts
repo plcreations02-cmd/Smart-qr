@@ -6,7 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { AccountStatus } from '@prisma/client';
+import { AccountStatus, UserRole } from '@prisma/client';
 import { SAFE_MEMBER_PROFILE_SELECT } from '../common/serializers/safe-serializers';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthenticatedRequest, JwtPayload } from './auth.types';
@@ -68,7 +68,7 @@ export class JwtAuthGuard implements CanActivate {
       throw new ForbiddenException('Your account has been deactivated. Please contact support.');
     }
 
-    if (!user.isActive) {
+    if (!user.isActive && user.role !== UserRole.MEMBER) {
       throw new UnauthorizedException('Account is invalid or inactive.');
     }
 

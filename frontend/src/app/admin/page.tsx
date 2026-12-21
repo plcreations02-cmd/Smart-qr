@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   BarChart3,
   Bell,
@@ -11,6 +12,7 @@ import {
   Clock,
   History,
   Home,
+  Loader2,
   LogOut,
   MessageSquare,
   QrCode,
@@ -45,14 +47,6 @@ interface RegistrationRow {
   payment: string;
   status: "Pending" | "Approved" | "Rejected";
 }
-
-const PREVIEW_REGISTRATIONS: readonly RegistrationRow[] = [
-  { id: "1", displayIndex: 1, businessName: "Sri Sai Motors", mobile: "98765 43210", payment: "₹100", status: "Pending" },
-  { id: "2", displayIndex: 2, businessName: "Anbu Cafe", mobile: "93456 78901", payment: "₹100", status: "Pending" },
-  { id: "3", displayIndex: 3, businessName: "RK Enterprises", mobile: "81234 56789", payment: "₹100", status: "Approved" },
-  { id: "4", displayIndex: 4, businessName: "Green Valley Resort", mobile: "90000 11122", payment: "₹100", status: "Approved" },
-  { id: "5", displayIndex: 5, businessName: "City Mobile Hub", mobile: "98877 66554", payment: "₹100", status: "Pending" },
-];
 
 type NavId =
   | "dashboard"
@@ -94,22 +88,28 @@ const QUICK_ACTIONS: ReadonlyArray<{
 ];
 
 export default function SuperAdminDashboardPage() {
+  const router = useRouter();
   const [activeNav, setActiveNav] = useState<NavId>("dashboard");
   const [searchQuery, setSearchQuery] = useState("");
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isAdminSession, setIsAdminSession] = useState(false);
   const [liveStats, setLiveStats] = useState<AdminStatsResponse | null>(null);
-  const [liveRegistrations, setLiveRegistrations] = useState<RegistrationRow[] | null>(null);
+  const [liveRegistrations, setLiveRegistrations] = useState<RegistrationRow[]>([]);
 
   useEffect(() => {
     const session = getAuthSession();
     const isAdmin = session?.user.role === "SUPER_ADMIN";
-    setIsAdminSession(isAdmin);
 
     if (!isAdmin) {
+      setIsAdminSession(false);
       setLiveStats(null);
-      setLiveRegistrations(null);
+      setLiveRegistrations([]);
+      router.replace("/login");
       return;
     }
+
+    setIsAdminSession(true);
+    setIsCheckingAuth(false);
 
     let cancelled = false;
 
@@ -155,13 +155,13 @@ export default function SuperAdminDashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [router]);
 
   const kpiCards = useMemo(() => {
-    const totalRegistrations = liveStats ? String(liveStats.totalRegistrations) : "248";
-    const pendingApprovals = liveStats ? String(liveStats.pendingApprovals) : "12";
-    const activeMembers = liveStats ? String(liveStats.activeMembers) : "236";
-    const qrGenerated = liveStats ? String(liveStats.qrGenerated) : "236";
+    const totalRegistrations = liveStats ? String(liveStats.totalRegistrations) : "—";
+    const pendingApprovals = liveStats ? String(liveStats.pendingApprovals) : "—";
+    const activeMembers = liveStats ? String(liveStats.activeMembers) : "—";
+    const qrGenerated = liveStats ? String(liveStats.qrGenerated) : "—";
 
     return [
       {
@@ -191,13 +191,12 @@ export default function SuperAdminDashboardPage() {
     ];
   }, [liveStats]);
 
-  const registrationsBadge = liveStats
-    ? liveStats.pendingApprovals > 0
+  const registrationsBadge =
+    liveStats && liveStats.pendingApprovals > 0
       ? String(liveStats.pendingApprovals)
-      : null
-    : "12";
+      : null;
 
-  const sourceRegistrations = liveRegistrations ?? PREVIEW_REGISTRATIONS;
+  const sourceRegistrations = liveRegistrations;
 
   const filteredRegistrations = useMemo(() => {
     const normalized = searchQuery.trim().toLowerCase();
@@ -214,7 +213,15 @@ export default function SuperAdminDashboardPage() {
     clearAuthSession();
     setIsAdminSession(false);
     setLiveStats(null);
-    setLiveRegistrations(null);
+    setLiveRegistrations([]);
+  }
+
+  if (isCheckingAuth || !isAdminSession) {
+    return (
+      <div className="flex min-h-screen w-full items-center justify-center bg-[#FAF9F7]">
+        <Loader2 className="h-7 w-7 animate-spin text-[#F97316]" />
+      </div>
+    );
   }
 
   return (

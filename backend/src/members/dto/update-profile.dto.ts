@@ -151,4 +151,18 @@ export class UpdateProfileDto {
   @IsString()
   @MaxLength(500)
   address?: string | null;
+
+  @IsOptional()
+  @Transform(emptyStringToNull)
+  @ValidateIf(isPresent)
+  @IsString()
+  @MaxLength(500)
+  openingHours?: string | null;
+
+  @IsOptional()
+  @Transform(emptyStringToNull)
+  @ValidateIf(isPresent)
+  @IsString()
+  @MaxLength(2000)
+  productsServices?: string | null;
 }

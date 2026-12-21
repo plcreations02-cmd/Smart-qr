@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -25,8 +25,6 @@ import { saveAuthSession, type AuthSession } from "@/lib/auth";
 import { env } from "@/lib/env";
 
 type PortalRole = "super_admin" | "member";
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const SCAN_GRID = [
   false, false, false, true, true,
@@ -61,7 +59,7 @@ function extractErrorMessage(payload: unknown, fallback: string): string {
 
 function getDefaultErrorMessage(status: number): string {
   if (status === 401) {
-    return "Invalid email or password. Please try again.";
+    return "Invalid username/email or password. Please try again.";
   }
   if (status === 403) {
     return "You do not have access to this portal with these credentials.";
@@ -97,11 +95,22 @@ function isLoginSuccessPayload(payload: unknown): payload is AuthSession {
 export function LoginScreen() {
   const router = useRouter();
   const [role, setRole] = useState<PortalRole>("super_admin");
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [showRegisteredBanner, setShowRegisteredBanner] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("registered") === "1") {
+        setShowRegisteredBanner(true);
+        setRole("member");
+      }
+    }
+  }, []);
 
   const handleRoleChange = (nextRole: PortalRole) => {
     setRole(nextRole);
@@ -116,14 +125,9 @@ export function LoginScreen() {
       return;
     }
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail) {
-      setError("Please enter your email address.");
-      return;
-    }
-
-    if (!EMAIL_PATTERN.test(trimmedEmail)) {
-      setError("Please enter a valid email address.");
+    const trimmedIdentifier = identifier.trim();
+    if (!trimmedIdentifier) {
+      setError("Please enter your username or email address.");
       return;
     }
 
@@ -142,7 +146,7 @@ export function LoginScreen() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          email: trimmedEmail,
+          identifier: trimmedIdentifier,
           password,
           portalRole: role === "super_admin" ? "SUPER_ADMIN" : "MEMBER",
         }),
@@ -437,6 +441,18 @@ export function LoginScreen() {
               noValidate
               className="mt-4 space-y-3"
             >
+              {showRegisteredBanner ? (
+                <div
+                  role="status"
+                  className="flex items-start gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-[12px] font-medium leading-[1.4] text-[#15803D]"
+                >
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#16A34A]" />
+                  <span>
+                    Account created! Sign in to submit your ₹100 payment and track approval.
+                  </span>
+                </div>
+              ) : null}
+
               {error ? (
                 <div
                   role="alert"
@@ -449,26 +465,26 @@ export function LoginScreen() {
 
               <div>
                 <label
-                  htmlFor="login-email"
+                  htmlFor="login-identifier"
                   className="mb-1 block text-[13px] font-semibold text-[#111827]"
                 >
-                  Email Address
+                  Username or Email Address
                 </label>
                 <div className="flex h-10 items-center gap-2.5 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 transition-colors focus-within:border-[#F97316] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#F97316]/15">
                   <Mail className="h-4 w-4 shrink-0 text-[#6B7280]" />
                   <input
-                    id="login-email"
-                    name="email"
-                    type="email"
-                    value={email}
+                    id="login-identifier"
+                    name="identifier"
+                    type="text"
+                    value={identifier}
                     onChange={(event) => {
-                      setEmail(event.target.value);
+                      setIdentifier(event.target.value);
                       if (error) {
                         setError("");
                       }
                     }}
-                    placeholder="Enter your email address"
-                    autoComplete="off"
+                    placeholder="Enter username or email"
+                    autoComplete="username"
                     className="w-full bg-transparent text-[14px] text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none"
                   />
                 </div>

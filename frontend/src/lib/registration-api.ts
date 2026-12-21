@@ -37,6 +37,7 @@ export interface RegistrationConfig {
 }
 
 export interface CreateRegistrationInput {
+  username?: string;
   email: string;
   password: string;
   businessName: string;
@@ -46,11 +47,14 @@ export interface CreateRegistrationInput {
   address: string;
 }
 
+export type CreateRegistrationPayload = CreateRegistrationInput;
+
 export interface CreateRegistrationResponse {
   registrationId: string;
   status: ApplicationStatus | string;
   businessName: string;
   email: string;
+  username?: string | null;
   createdAt: string;
 }
 
@@ -60,9 +64,12 @@ export interface SubmitPaymentInput {
   transactionRef: string;
   paymentMethod: PaymentMethod;
   payerName?: string;
+  paymentDate?: string;
   proofUrl?: string;
   proofNote?: string;
 }
+
+export type SubmitPaymentPayload = SubmitPaymentInput;
 
 export interface SubmitPaymentResponse {
   paymentId: string;

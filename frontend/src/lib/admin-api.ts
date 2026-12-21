@@ -63,6 +63,7 @@ export interface AdminStatsResponse {
 export interface AdminUserSummary {
   id: string;
   email: string;
+  username?: string | null;
   isActive: boolean;
   accountStatus?: AccountStatus;
   statusReason?: string | null;
@@ -77,6 +78,7 @@ export interface AdminPaymentRecord {
   status: PaymentStatus;
   paymentMethod: string | null;
   transactionRef: string | null;
+  paymentDate?: string | null;
   proofUrl: string | null;
   note?: string | null;
   submittedAt: string;
@@ -91,6 +93,7 @@ export interface AdminPaymentRecord {
     user: {
       id: string;
       email: string;
+      username?: string | null;
       accountStatus?: AccountStatus;
     };
   };
@@ -122,7 +125,7 @@ export interface AdminMemberListItem {
   user: AdminUserSummary;
   latestPayment: Pick<
     AdminPaymentRecord,
-    "id" | "amountInr" | "status" | "paymentMethod" | "transactionRef" | "submittedAt"
+    "id" | "amountInr" | "status" | "paymentMethod" | "transactionRef" | "paymentDate" | "submittedAt"
   > | null;
   qrCode: Pick<
     AdminQrCodeSummary,
@@ -179,7 +182,7 @@ export interface AdminRegistrationListItem {
   user: AdminUserSummary;
   latestPayment: Pick<
     AdminPaymentRecord,
-    "id" | "amountInr" | "status" | "paymentMethod" | "transactionRef" | "submittedAt"
+    "id" | "amountInr" | "status" | "paymentMethod" | "transactionRef" | "paymentDate" | "submittedAt"
   > | null;
 }
 

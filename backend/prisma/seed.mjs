@@ -38,12 +38,24 @@ async function main() {
   const prisma = new PrismaClient();
   try {
     const rows = await prisma.$queryRaw`
-      SELECT current_database() AS database_name, current_user AS role_name
+      SELECT
+        current_database() AS database_name,
+        session_user AS session_role,
+        current_user AS current_role
     `;
     const row = rows[0];
-    if (row?.database_name !== expectedDbName || row?.role_name !== expectedDbRole) {
+    const sessionRole = String(row?.session_role ?? '');
+    const currentRole = String(row?.current_role ?? '');
+    const isAllowedCurrentRole =
+      !FORBIDDEN_DB_ROLES.has(currentRole.toLowerCase()) &&
+      (currentRole === expectedDbRole || currentRole === REQUIRED_DB_ROLE);
+    if (
+      row?.database_name !== expectedDbName ||
+      sessionRole !== expectedDbRole ||
+      !isAllowedCurrentRole
+    ) {
       throw new Error(
-        `Refusing to seed: connected to database "${row?.database_name ?? 'unknown'}" as role "${row?.role_name ?? 'unknown'}" (expected "${expectedDbName}" as "${expectedDbRole}").`,
+        `Refusing to seed: connected to database "${row?.database_name ?? 'unknown'}" (sessionRole="${sessionRole || 'unknown'}", currentRole="${currentRole || 'unknown'}") — expected database "${expectedDbName}" with sessionRole="${expectedDbRole}".`,
       );
     }
 

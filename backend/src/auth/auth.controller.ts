@@ -18,8 +18,8 @@ export class AuthController {
   @HttpCode(200)
   login(@Body() dto: LoginDto, @Req() req: Request): Promise<LoginResponse> {
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    const normalizedEmail = dto.email.trim().toLowerCase();
-    this.loginRateLimiter.check(`${clientIp}:${normalizedEmail}`);
+    const rawIdentifier = (dto.identifier ?? dto.email ?? '').trim().toLowerCase();
+    this.loginRateLimiter.check(`${clientIp}:${rawIdentifier}`);
     return this.authService.login(dto);
   }
 

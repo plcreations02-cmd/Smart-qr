@@ -1,4 +1,5 @@
 import {
+  IsDateString,
   IsEmail,
   IsIn,
   IsInt,
@@ -35,6 +36,10 @@ export class SubmitPaymentDto {
   @IsString()
   @MaxLength(120)
   payerName?: string;
+
+  @IsOptional()
+  @IsDateString()
+  paymentDate?: string;
 
   @IsOptional()
   @IsString()

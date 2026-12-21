@@ -9,9 +9,11 @@ import {
   type FormEvent,
 } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
+  AtSign,
   Building2,
   Check,
   CheckCircle2,
@@ -52,6 +54,7 @@ type RegistrationStep = 1 | 2 | 3;
 type FieldErrors = Record<string, string>;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME_PATTERN = /^[a-zA-Z0-9._-]{3,40}$/;
 const PASSWORD_UPPER_PATTERN = /[A-Z]/;
 const PASSWORD_LOWER_PATTERN = /[a-z]/;
 const PASSWORD_NUMBER_PATTERN = /[0-9]/;
@@ -91,11 +94,13 @@ function isValidHttpsUrl(value: string): boolean {
 }
 
 export default function RegisterPage() {
+  const router = useRouter();
   const [step, setStep] = useState<RegistrationStep>(1);
   const [config, setConfig] = useState<RegistrationConfig | null>(null);
   const [isLoadingConfig, setIsLoadingConfig] = useState(true);
 
   const [ownerName, setOwnerName] = useState("");
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [mobile, setMobile] = useState("");
   const [password, setPassword] = useState("");
@@ -177,6 +182,7 @@ export default function RegisterPage() {
 
     const errors: FieldErrors = {};
     const trimmedOwnerName = ownerName.trim();
+    const trimmedUsername = username.trim().toLowerCase();
     const trimmedEmail = email.trim().toLowerCase();
     const trimmedMobile = mobile.trim();
     const trimmedBusinessName = businessName.trim();
@@ -184,6 +190,12 @@ export default function RegisterPage() {
 
     if (!trimmedOwnerName) {
       errors.ownerName = "Full name is required.";
+    }
+    if (!trimmedUsername) {
+      errors.username = "Username is required.";
+    } else if (!USERNAME_PATTERN.test(trimmedUsername)) {
+      errors.username =
+        "Username must be 3–40 characters using letters, numbers, dot, underscore, or hyphen.";
     }
     if (!trimmedEmail) {
       errors.email = "Email address is required.";
@@ -225,6 +237,7 @@ export default function RegisterPage() {
     try {
       const created = await createRegistration({
         ownerName: trimmedOwnerName,
+        username: trimmedUsername,
         email: trimmedEmail,
         password,
         businessName: trimmedBusinessName,
@@ -235,7 +248,7 @@ export default function RegisterPage() {
 
       setRegistration(created);
       setPayerName(trimmedOwnerName);
-      setStep(2);
+      router.push("/login?registered=1");
     } catch (error) {
       if (error instanceof RegistrationApiError) {
         if (error.status === 409) {
@@ -567,32 +580,64 @@ export default function RegisterPage() {
 
                 <div>
                   <label
-                    htmlFor="reg-email"
+                    htmlFor="reg-username"
                     className="mb-1 block text-[12.5px] font-semibold text-[#111827]"
                   >
-                    Email Address <span className="text-[#EA580C]">*</span>
+                    Username <span className="text-[#EA580C]">*</span>
                   </label>
                   <div className="flex h-10 items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 transition-colors focus-within:border-[#F97316] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#F97316]/15">
-                    <Mail className="h-4 w-4 shrink-0 text-[#6B7280]" />
+                    <AtSign className="h-4 w-4 shrink-0 text-[#6B7280]" />
                     <input
-                      id="reg-email"
-                      type="email"
-                      value={email}
+                      id="reg-username"
+                      type="text"
+                      value={username}
                       onChange={(e) => {
-                        setEmail(e.target.value);
-                        clearFieldError("email");
+                        setUsername(e.target.value);
+                        clearFieldError("username");
                       }}
-                      placeholder="you@business.com"
-                      autoComplete="email"
+                      placeholder="e.g. anbu.cafe"
+                      autoComplete="username"
                       className="w-full bg-transparent text-[13.5px] text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none"
                     />
                   </div>
-                  {fieldErrors.email ? (
-                    <p className="mt-1 text-[11.5px] font-medium text-red-600">
-                      {fieldErrors.email}
+                  <p className="mt-1 text-[11px] text-[#6B7280]">
+                    3–40 chars: letters, numbers, . _ -
+                  </p>
+                  {fieldErrors.username ? (
+                    <p className="mt-0.5 text-[11.5px] font-medium text-red-600">
+                      {fieldErrors.username}
                     </p>
                   ) : null}
                 </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="reg-email"
+                  className="mb-1 block text-[12.5px] font-semibold text-[#111827]"
+                >
+                  Email Address <span className="text-[#EA580C]">*</span>
+                </label>
+                <div className="flex h-10 items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 transition-colors focus-within:border-[#F97316] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#F97316]/15">
+                  <Mail className="h-4 w-4 shrink-0 text-[#6B7280]" />
+                  <input
+                    id="reg-email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      clearFieldError("email");
+                    }}
+                    placeholder="you@business.com"
+                    autoComplete="email"
+                    className="w-full bg-transparent text-[13.5px] text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none"
+                  />
+                </div>
+                {fieldErrors.email ? (
+                  <p className="mt-1 text-[11.5px] font-medium text-red-600">
+                    {fieldErrors.email}
+                  </p>
+                ) : null}
               </div>
 
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
@@ -814,10 +859,10 @@ export default function RegisterPage() {
                 {isSubmitting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Saving details...</span>
+                    <span>Creating account...</span>
                   </>
                 ) : (
-                  <span>Continue to Payment (₹{registrationFeeInr})</span>
+                  <span>Create Account &amp; Sign In</span>
                 )}
               </button>
             </form>

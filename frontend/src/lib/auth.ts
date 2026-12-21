@@ -3,6 +3,7 @@ export type UserRole = "SUPER_ADMIN" | "MEMBER";
 export interface AuthUser {
   id: string;
   email: string;
+  username?: string | null;
   name?: string;
   role: UserRole;
 }

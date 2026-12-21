@@ -13,24 +13,28 @@ import {
   Check,
   ChevronDown,
   Copy,
+  CreditCard,
   Download,
   ExternalLink,
   Globe,
   Home,
+  ListChecks,
   Loader2,
+  Lock,
   LogOut,
   MessageSquare,
   Pencil,
   QrCode,
   Settings,
   Share2,
-  Sparkles,
 } from "lucide-react";
 import { PlLogo } from "@/components/brand/pl-logo";
 import { QrCodeMatrix } from "@/components/member/qr-code-matrix";
 import { PhonePreview } from "@/components/member/phone-preview";
 import { BusinessProfileEditor } from "@/components/member/business-profile-editor";
 import { MemberFeedbackPanel } from "@/components/member/member-feedback-panel";
+import { MemberPaymentPanel } from "@/components/member/member-payment-panel";
+import { QrContentSelector } from "@/components/member/qr-content-selector";
 import { clearAuthSession, getAuthSession } from "@/lib/auth";
 import {
   downloadQrFile,
@@ -48,6 +52,8 @@ import { cn } from "@/lib/utils";
 const MEMBER_NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", icon: Home },
   { id: "business-profile", label: "Business Profile", icon: Briefcase },
+  { id: "payment", label: "Payment", icon: CreditCard },
+  { id: "qr-content", label: "QR Content", icon: ListChecks },
   { id: "generate-qr", label: "Generate QR", icon: QrCode },
   { id: "my-qr-codes", label: "My QR Codes", icon: QrCode },
   { id: "feedbacks", label: "Feedbacks", icon: MessageSquare },
@@ -55,27 +61,6 @@ const MEMBER_NAV_ITEMS = [
 ] as const;
 
 type NavTabId = (typeof MEMBER_NAV_ITEMS)[number]["id"];
-
-const DEMO_PROFILE: MemberProfile = {
-  id: "demo-anbu-cafe",
-  businessName: "Anbu Cafe",
-  ownerName: "Anbu",
-  mobile: null,
-  category: "Food & Beverages",
-  logoUrl: null,
-  description: null,
-  websiteUrl: "https://anbucafe.in",
-  googleReviewUrl: "https://g.page/anbucafe/review",
-  feedbackUrl: "https://anbucafe.in/feedback",
-  whatsappNumber: "+919876543210",
-  contactPhone: "+919876543210",
-  locationUrl: "https://maps.google.com/?q=Anbu+Cafe",
-  socialLinks: null,
-  feedbackEnabled: true,
-  address: null,
-  applicationStatus: "ACTIVE",
-  updatedAt: null,
-};
 
 function triggerBlobDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -108,12 +93,72 @@ function resolveFullPublicUrl(qr: MemberQrCode | null): string {
   return `/q/${encodeURIComponent(qr.uniqueCode)}`;
 }
 
+interface LifecycleBadge {
+  label: string;
+  className: string;
+}
+
+function getLifecycleBadges(
+  applicationStatus: string | undefined,
+  qrConfigConfirmed: boolean,
+  qrCode: MemberQrCode | null
+): LifecycleBadge[] {
+  const badges: LifecycleBadge[] = [
+    { label: "Account Created", className: "bg-[#F3F4F6] text-[#374151]" },
+  ];
+
+  if (applicationStatus === "APPROVED") {
+    badges.push({
+      label: "Payment Approved",
+      className: "bg-[#DCFCE7] text-[#15803D]",
+    });
+    if (qrConfigConfirmed) {
+      badges.push({
+        label: "QR Ready",
+        className: "bg-[#DCFCE7] text-[#15803D]",
+      });
+      if (qrCode) {
+        badges.push({
+          label: "Download Available",
+          className: "bg-[#E0F2FE] text-[#0369A1]",
+        });
+      }
+    } else {
+      badges.push({
+        label: "QR Configuration Pending",
+        className: "bg-[#FEF3C7] text-[#B45309]",
+      });
+    }
+  } else if (applicationStatus === "PAYMENT_SUBMITTED") {
+    badges.push({
+      label: "Payment Submitted",
+      className: "bg-[#FFF7ED] text-[#EA580C]",
+    });
+    badges.push({
+      label: "Awaiting Admin Verification",
+      className: "bg-[#FEF3C7] text-[#B45309]",
+    });
+  } else if (applicationStatus === "REJECTED") {
+    badges.push({
+      label: "Payment Rejected",
+      className: "bg-[#FEE2E2] text-[#B91C1C]",
+    });
+  } else {
+    badges.push({
+      label: "Payment Pending",
+      className: "bg-[#FEF3C7] text-[#B45309]",
+    });
+  }
+
+  return badges;
+}
+
 export default function MemberPortalDashboardPage() {
   const router = useRouter();
   const [activeNav, setActiveNav] = useState<NavTabId>("dashboard");
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isHydrating, setIsHydrating] = useState(true);
-  const [profile, setProfile] = useState<MemberProfile>(DEMO_PROFILE);
+  const [profile, setProfile] = useState<MemberProfile | null>(null);
   const [qrCode, setQrCode] = useState<MemberQrCode | null>(null);
   const [feedbackCount, setFeedbackCount] = useState<number | null>(null);
   const [qrImageUrl, setQrImageUrl] = useState<string | null>(null);
@@ -144,6 +189,25 @@ export default function MemberPortalDashboardPage() {
     }
   }, []);
 
+  const refreshProfileAndQr = useCallback(async () => {
+    const session = getAuthSession();
+    if (!session || session.user.role !== "MEMBER") {
+      return;
+    }
+
+    const [fetchedProfile, fetchedQr] = await Promise.all([
+      getMyProfile(session.accessToken),
+      getMyQr(session.accessToken),
+    ]);
+
+    setProfile(fetchedProfile);
+    setQrCode(fetchedQr);
+
+    if (fetchedQr) {
+      await loadQrPreviewBlob();
+    }
+  }, [loadQrPreviewBlob]);
+
   useEffect(() => {
     let active = true;
 
@@ -152,13 +216,14 @@ export default function MemberPortalDashboardPage() {
       if (!session || session.user.role !== "MEMBER") {
         if (active) {
           setIsAuthenticated(false);
-          setIsHydrating(false);
+          router.replace("/login");
         }
         return;
       }
 
       if (active) {
         setIsAuthenticated(true);
+        setIsCheckingAuth(false);
       }
 
       try {
@@ -195,10 +260,6 @@ export default function MemberPortalDashboardPage() {
             ? error.message
             : "Unable to load your member data right now.";
         setActionMessage({ type: "error", text: message });
-      } finally {
-        if (active) {
-          setIsHydrating(false);
-        }
       }
     }
 
@@ -207,7 +268,7 @@ export default function MemberPortalDashboardPage() {
     return () => {
       active = false;
     };
-  }, [loadQrPreviewBlob]);
+  }, [loadQrPreviewBlob, router]);
 
   useEffect(() => {
     return () => {
@@ -217,12 +278,39 @@ export default function MemberPortalDashboardPage() {
     };
   }, [qrImageUrl]);
 
+  if (isCheckingAuth || !isAuthenticated || !profile) {
+    return (
+      <div className="flex min-h-screen w-full items-center justify-center bg-[#FAF9F7]">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="h-7 w-7 animate-spin text-[#F97316]" />
+          {actionMessage?.type === "error" ? (
+            <p className="text-[13px] font-medium text-[#B91C1C]">
+              {actionMessage.text}
+            </p>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
+  const applicationStatus = profile.applicationStatus ?? "PENDING_PAYMENT";
+  const isApproved = applicationStatus === "APPROVED";
+  const isQrConfigConfirmed = Boolean(profile.qrConfigConfirmed);
+  const isQrUnlocked = isApproved && isQrConfigConfirmed;
+  const lifecycleBadges = getLifecycleBadges(
+    applicationStatus,
+    isQrConfigConfirmed,
+    qrCode
+  );
+
   async function handleGenerateQr() {
     setActionMessage(null);
-    if (!isAuthenticated) {
+    if (!isQrUnlocked) {
       setActionMessage({
         type: "error",
-        text: "Please sign in with your Member account to generate a permanent QR code.",
+        text: !isApproved
+          ? "Complete payment and wait for admin approval before generating your QR."
+          : "Confirm your QR content selection first to unlock QR generation.",
       });
       return;
     }
@@ -251,10 +339,12 @@ export default function MemberPortalDashboardPage() {
 
   async function handleDownload(format: "png" | "pdf") {
     setActionMessage(null);
-    if (!isAuthenticated) {
+    if (!isQrUnlocked) {
       setActionMessage({
         type: "error",
-        text: "Please sign in to download your live QR code file.",
+        text: !isApproved
+          ? "QR download unlocks after payment approval."
+          : "Confirm your QR content selection first to unlock downloads.",
       });
       return;
     }
@@ -270,7 +360,7 @@ export default function MemberPortalDashboardPage() {
     setDownloadingFormat(format);
     try {
       const blob = await downloadQrFile(format);
-      const safeName = (profile.businessName || "smart-qr")
+      const safeName = (profile?.businessName || "smart-qr")
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "");
@@ -290,11 +380,7 @@ export default function MemberPortalDashboardPage() {
 
   async function handleShareLink() {
     setActionMessage(null);
-    const linkToCopy = isAuthenticated
-      ? resolveFullPublicUrl(qrCode)
-      : typeof window !== "undefined"
-        ? `${window.location.origin}/q/anbu-cafe-demo`
-        : "/q/anbu-cafe-demo";
+    const linkToCopy = resolveFullPublicUrl(qrCode);
 
     if (!linkToCopy) {
       setActionMessage({
@@ -318,27 +404,25 @@ export default function MemberPortalDashboardPage() {
 
   function handleLogout() {
     clearAuthSession();
-    router.push("/");
+    router.push("/login");
   }
 
-  const displayBusinessName = profile.businessName || "Anbu Cafe";
-  const displayCategory = profile.category || "Food & Beverages";
+  const displayBusinessName = profile.businessName || "My Business";
+  const displayCategory = profile.category || "Business";
   const displayInitials = getInitials(displayBusinessName);
-  const displayLastUpdated = isAuthenticated
-    ? formatShortDateTime(profile.updatedAt)
-    : "Today, 10:24 AM";
-  const displayScanCount = isAuthenticated ? (qrCode?.scanCount ?? 0) : 428;
-  const displayQrStatus = isAuthenticated
-    ? qrCode
-      ? qrCode.isActive
-        ? "Active"
-        : "Inactive"
-      : "Not Generated"
-    : "Active";
+  const displayLastUpdated = formatShortDateTime(profile.updatedAt);
+  const displayScanCount = qrCode?.scanCount ?? 0;
+  const displayQrStatus = !isApproved
+    ? "Locked (Payment)"
+    : !isQrConfigConfirmed
+      ? "Config Pending"
+      : qrCode
+        ? qrCode.isActive
+          ? "Active"
+          : "Inactive"
+        : "Ready to Generate";
   const isQrBadgeGreen = displayQrStatus === "Active";
-  const displayBannerFallback = isAuthenticated ? undefined : "/images/anbu-cafe-latte.jpg";
-  const cardThumbnailSrc =
-    profile.logoUrl?.trim() || (isAuthenticated ? null : "/images/anbu-cafe-latte.jpg");
+  const cardThumbnailSrc = profile.logoUrl?.trim() || null;
 
   return (
     <div className="min-h-screen w-full bg-[#FAF9F7] flex">
@@ -399,21 +483,24 @@ export default function MemberPortalDashboardPage() {
                 Welcome back, {displayBusinessName} 👋
               </h1>
               <p className="mt-0.5 text-[13px] text-[#6B7280]">
-                Manage your business profile, QR code and customer links.
+                Manage your business profile, payment status, QR content and downloads.
               </p>
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                {lifecycleBadges.map((badge) => (
+                  <span
+                    key={badge.label}
+                    className={cn(
+                      "inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold",
+                      badge.className
+                    )}
+                  >
+                    {badge.label}
+                  </span>
+                ))}
+              </div>
             </div>
 
             <div className="flex items-center gap-3.5">
-              {!isHydrating && !isAuthenticated ? (
-                <Link
-                  href="/"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#FDBA74] bg-[#FFF7ED] px-3.5 py-1.5 text-[12px] font-semibold text-[#EA580C] transition-colors hover:bg-[#FFEDD5]"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>Sign in to manage live profile</span>
-                </Link>
-              ) : null}
-
               <button
                 type="button"
                 aria-label="Notifications"
@@ -436,7 +523,7 @@ export default function MemberPortalDashboardPage() {
                     {displayBusinessName}
                   </span>
                   <span className="block text-[11px] text-[#6B7280]">
-                    {isAuthenticated ? "Member" : "Demo Preview"}
+                    Member
                   </span>
                 </span>
                 <ChevronDown className="h-4 w-4 text-[#6B7280]" />
@@ -466,9 +553,32 @@ export default function MemberPortalDashboardPage() {
           {activeNav === "business-profile" ? (
             <BusinessProfileEditor
               profile={profile}
-              isAuthenticated={isAuthenticated}
+              isAuthenticated={true}
               onProfileSaved={(updated) => setProfile(updated)}
-              fallbackBannerSrc={displayBannerFallback}
+            />
+          ) : activeNav === "payment" ? (
+            <MemberPaymentPanel
+              profile={profile}
+              onPaymentSubmitted={() => {
+                void refreshProfileAndQr();
+              }}
+            />
+          ) : activeNav === "qr-content" ? (
+            <QrContentSelector
+              profile={profile}
+              onEditProfile={() => setActiveNav("business-profile")}
+              onConfigConfirmed={(selectedFields, confirmedAt) => {
+                setProfile((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        qrSelectedFields: selectedFields,
+                        qrConfigConfirmed: true,
+                        qrConfigConfirmedAt: confirmedAt,
+                      }
+                    : prev
+                );
+              }}
             />
           ) : activeNav === "generate-qr" || activeNav === "my-qr-codes" ? (
             <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1.15fr_0.85fr]">
@@ -494,16 +604,51 @@ export default function MemberPortalDashboardPage() {
                   </span>
                 </div>
 
-                {isAuthenticated && !qrCode ? (
+                {!isQrUnlocked ? (
+                  <div className="mt-6 flex flex-col items-center rounded-2xl border border-dashed border-[#FDBA74] bg-[#FFFBF7] px-6 py-10 text-center">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FFF3E8] text-[#F97316]">
+                      <Lock className="h-7 w-7" />
+                    </div>
+                    <h3 className="mt-4 text-[16px] font-bold text-[#111827]">
+                      {!isApproved
+                        ? "QR Generation Locked Until Payment Approval"
+                        : "Confirm Your QR Content to Unlock"}
+                    </h3>
+                    <p className="mt-1.5 max-w-md text-[13px] text-[#6B7280]">
+                      {!isApproved
+                        ? "Submit your registration payment proof and wait for Super Admin approval to unlock QR generation and PNG/PDF downloads."
+                        : "Review and confirm the 16 predefined business fields in QR Content to unlock your Permanent Smart QR and PNG/PDF downloads."}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveNav(!isApproved ? "payment" : "qr-content")
+                      }
+                      className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#F97316] px-6 text-[13.5px] font-bold text-white shadow-[0_6px_14px_rgba(249,115,22,0.28)] transition-colors hover:bg-[#EA580C]"
+                    >
+                      {!isApproved ? (
+                        <>
+                          <CreditCard className="h-4 w-4" />
+                          <span>Go to Payment</span>
+                        </>
+                      ) : (
+                        <>
+                          <ListChecks className="h-4 w-4" />
+                          <span>Configure &amp; Confirm QR Content</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                ) : !qrCode ? (
                   <div className="mt-6 flex flex-col items-center rounded-2xl border border-dashed border-[#FDBA74] bg-[#FFFBF7] px-6 py-10 text-center">
                     <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FFF3E8] text-[#F97316]">
                       <QrCode className="h-7 w-7" />
                     </div>
                     <h3 className="mt-4 text-[16px] font-bold text-[#111827]">
-                      No Permanent QR Generated Yet
+                      Ready to Generate Your Permanent QR
                     </h3>
                     <p className="mt-1.5 max-w-sm text-[13px] text-[#6B7280]">
-                      Generate your permanent Smart QR once and print it on tables, flyers, or business cards. Update your profile anytime without reprinting.
+                      Your payment is approved and QR content is confirmed. Generate your permanent Smart QR once and download it as PNG or PDF.
                     </p>
                     <button
                       type="button"
@@ -532,7 +677,7 @@ export default function MemberPortalDashboardPage() {
                           Unique Code
                         </div>
                         <div className="mt-1 font-mono text-[15px] font-bold text-[#111827]">
-                          {isAuthenticated ? qrCode?.uniqueCode : "DEMO-ANBU"}
+                          {qrCode.uniqueCode}
                         </div>
                       </div>
 
@@ -552,9 +697,7 @@ export default function MemberPortalDashboardPage() {
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
                         <code className="min-w-0 flex-1 truncate rounded-lg border border-[#F1EDE8] bg-white px-3 py-2 text-[12.5px] font-medium text-[#EA580C]">
-                          {isAuthenticated
-                            ? resolveFullPublicUrl(qrCode)
-                            : "/q/anbu-cafe-demo"}
+                          {resolveFullPublicUrl(qrCode)}
                         </code>
                         <button
                           type="button"
@@ -573,16 +716,14 @@ export default function MemberPortalDashboardPage() {
                             </>
                           )}
                         </button>
-                        {isAuthenticated && qrCode ? (
-                          <Link
-                            href={buildPublicPath(qrCode)}
-                            target="_blank"
-                            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#F97316] px-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#EA580C]"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                            <span>Open</span>
-                          </Link>
-                        ) : null}
+                        <Link
+                          href={buildPublicPath(qrCode)}
+                          target="_blank"
+                          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#F97316] px-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#EA580C]"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>Open</span>
+                        </Link>
                       </div>
                     </div>
 
@@ -626,14 +767,16 @@ export default function MemberPortalDashboardPage() {
                 <div className="mt-4 flex h-[220px] w-[220px] items-center justify-center rounded-2xl border border-[#F1EDE8] bg-white p-4 shadow-sm">
                   {qrLoading ? (
                     <Loader2 className="h-8 w-8 animate-spin text-[#F97316]" />
-                  ) : qrImageUrl ? (
+                  ) : qrImageUrl && isQrUnlocked ? (
                     <img
                       src={qrImageUrl}
                       alt={`${displayBusinessName} Permanent Smart QR`}
                       className="h-full w-full object-contain"
                     />
                   ) : (
-                    <QrCodeMatrix />
+                    <div className={cn(!isQrUnlocked && "opacity-35")}>
+                      <QrCodeMatrix />
+                    </div>
                   )}
                 </div>
                 <p className="mt-4 text-center text-[12.5px] text-[#6B7280]">
@@ -643,7 +786,7 @@ export default function MemberPortalDashboardPage() {
             </div>
           ) : activeNav === "feedbacks" ? (
             <MemberFeedbackPanel
-              isAuthenticated={isAuthenticated}
+              isAuthenticated={true}
               onTotalCountChange={setFeedbackCount}
             />
           ) : activeNav === "settings" ? (
@@ -673,7 +816,7 @@ export default function MemberPortalDashboardPage() {
                     Your Business QR
                   </h2>
                   <p className="mt-2 text-[13px] font-medium leading-[1.5] text-[#374151]">
-                    Generate, download and share your Smart QR for your business.
+                    Complete payment, select your QR fields, then generate and share your Smart QR.
                   </p>
                 </div>
 
@@ -704,7 +847,7 @@ export default function MemberPortalDashboardPage() {
                       </div>
                       <span
                         className={cn(
-                          "mt-1 inline-flex rounded-md px-2.5 py-0.5 text-[12px] font-bold",
+                          "mt-1 inline-flex rounded-md px-2.5 py-0.5 text-[11.5px] font-bold",
                           isQrBadgeGreen
                             ? "bg-[#DCFCE7] text-[#15803D]"
                             : "bg-[#FEF3C7] text-[#B45309]"
@@ -738,7 +881,7 @@ export default function MemberPortalDashboardPage() {
                         Total Feedback
                       </div>
                       <div className="mt-0.5 text-[24px] font-extrabold leading-tight text-[#111827]">
-                        {isAuthenticated ? (feedbackCount !== null ? feedbackCount : "—") : 37}
+                        {feedbackCount !== null ? feedbackCount : "—"}
                       </div>
                     </div>
                   </div>
@@ -750,7 +893,7 @@ export default function MemberPortalDashboardPage() {
                       <h2 className="text-[15.5px] font-bold text-[#111827]">
                         My QR Code
                       </h2>
-                      {isAuthenticated && qrCode ? (
+                      {qrCode ? (
                         <Link
                           href={buildPublicPath(qrCode)}
                           target="_blank"
@@ -764,19 +907,39 @@ export default function MemberPortalDashboardPage() {
                     <div className="my-3 flex min-h-[156px] items-center justify-center">
                       {qrLoading ? (
                         <Loader2 className="h-7 w-7 animate-spin text-[#F97316]" />
-                      ) : qrImageUrl ? (
+                      ) : qrImageUrl && isQrUnlocked ? (
                         <img
                           src={qrImageUrl}
                           alt={`${displayBusinessName} Smart QR Code`}
                           className="h-[156px] w-[156px] rounded-xl object-contain"
                         />
                       ) : (
-                        <QrCodeMatrix />
+                        <div className={cn(!isQrUnlocked && "opacity-35")}>
+                          <QrCodeMatrix />
+                        </div>
                       )}
                     </div>
 
                     <div className="space-y-2.5">
-                      {isAuthenticated && !qrCode ? (
+                      {!isApproved ? (
+                        <button
+                          type="button"
+                          onClick={() => setActiveNav("payment")}
+                          className="flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#F97316] px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(249,115,22,0.28)] transition-colors hover:bg-[#EA580C]"
+                        >
+                          <CreditCard className="h-4 w-4" />
+                          <span>Complete Payment</span>
+                        </button>
+                      ) : !isQrConfigConfirmed ? (
+                        <button
+                          type="button"
+                          onClick={() => setActiveNav("qr-content")}
+                          className="flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#F97316] px-4 text-[13px] font-semibold text-white shadow-[0_6px_14px_rgba(249,115,22,0.28)] transition-colors hover:bg-[#EA580C]"
+                        >
+                          <ListChecks className="h-4 w-4" />
+                          <span>Configure QR Content</span>
+                        </button>
+                      ) : !qrCode ? (
                         <button
                           type="button"
                           disabled={generatingQr}
@@ -808,7 +971,7 @@ export default function MemberPortalDashboardPage() {
 
                       <button
                         type="button"
-                        disabled={downloadingFormat !== null || (isAuthenticated && !qrCode)}
+                        disabled={downloadingFormat !== null || !isQrUnlocked || !qrCode}
                         onClick={() => void handleDownload("pdf")}
                         className="flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#E5E7EB] bg-white px-4 text-[13px] font-semibold text-[#111827] transition-colors hover:border-[#F97316]/50 hover:bg-[#FFFBF7] disabled:opacity-50"
                       >
@@ -822,8 +985,9 @@ export default function MemberPortalDashboardPage() {
 
                       <button
                         type="button"
+                        disabled={!qrCode}
                         onClick={() => void handleShareLink()}
-                        className="flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#E5E7EB] bg-white px-4 text-[13px] font-semibold text-[#111827] transition-colors hover:border-[#F97316]/50 hover:bg-[#FFFBF7]"
+                        className="flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#E5E7EB] bg-white px-4 text-[13px] font-semibold text-[#111827] transition-colors hover:border-[#F97316]/50 hover:bg-[#FFFBF7] disabled:opacity-50"
                       >
                         {copiedLink ? (
                           <>
@@ -868,8 +1032,15 @@ export default function MemberPortalDashboardPage() {
                             </div>
                           </div>
                         </div>
-                        <span className="shrink-0 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11.5px] font-bold text-[#15803D]">
-                          Active
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-bold",
+                            isApproved
+                              ? "bg-[#DCFCE7] text-[#15803D]"
+                              : "bg-[#FEF3C7] text-[#B45309]"
+                          )}
+                        >
+                          {isApproved ? "Approved" : "Pending"}
                         </span>
                       </div>
 
@@ -968,7 +1139,6 @@ export default function MemberPortalDashboardPage() {
                   locationUrl={profile.locationUrl}
                   socialLinks={profile.socialLinks}
                   feedbackEnabled={profile.feedbackEnabled}
-                  fallbackBannerSrc={displayBannerFallback}
                 />
               </section>
             </div>

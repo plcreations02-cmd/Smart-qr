@@ -471,6 +471,11 @@ export function RegistrationsPanel({
                       </td>
                       <td className="px-5 py-4">
                         <div className="font-medium text-[#1A1A1A]">{reg.ownerName || "—"}</div>
+                        {reg.user.username ? (
+                          <div className="mt-0.5 text-xs font-medium text-[#EA580C]">
+                            @{reg.user.username}
+                          </div>
+                        ) : null}
                         <div className="mt-0.5 text-xs text-[#6B7280]">{reg.user.email}</div>
                       </td>
                       <td className="px-5 py-4">
@@ -579,7 +584,9 @@ export function RegistrationsPanel({
                           </div>
                           <div className="mt-0.5 text-[11px] text-[#6B7280]">
                             {payment.paymentMethod || "UPI / Manual"} ·{" "}
-                            {formatAdminDate(payment.submittedAt)}
+                            {payment.paymentDate
+                              ? `Paid ${formatAdminDate(payment.paymentDate)}`
+                              : formatAdminDate(payment.submittedAt)}
                           </div>
                         </td>
                         <td className="px-5 py-4">
@@ -669,7 +676,9 @@ export function RegistrationsPanel({
                   {detail?.businessName || "Registration Review"}
                 </h3>
                 <p className="mt-0.5 text-xs text-[#6B7280]">
-                  {detail ? `${detail.ownerName || "Owner"} · ${detail.user.email}` : "Loading..."}
+                  {detail
+                    ? `${detail.ownerName || "Owner"}${detail.user.username ? ` · @${detail.user.username}` : ""} · ${detail.user.email}`
+                    : "Loading..."}
                 </p>
               </div>
               <button
@@ -763,6 +772,12 @@ export function RegistrationsPanel({
                                 <span className="font-medium text-[#1A1A1A]">Method:</span>{" "}
                                 {payment.paymentMethod || "UPI / Manual"}
                               </div>
+                              {payment.paymentDate ? (
+                                <div>
+                                  <span className="font-medium text-[#1A1A1A]">Payment Date:</span>{" "}
+                                  {formatAdminDate(payment.paymentDate)}
+                                </div>
+                              ) : null}
                               <div>
                                 <span className="font-medium text-[#1A1A1A]">Submitted:</span>{" "}
                                 {formatAdminDateTime(payment.submittedAt)}

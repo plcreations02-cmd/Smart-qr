@@ -39,6 +39,8 @@ interface FormState {
   contactPhone: string;
   address: string;
   locationUrl: string;
+  openingHours: string;
+  productsServices: string;
   instagram: string;
   facebook: string;
   youtube: string;
@@ -63,6 +65,8 @@ function toFormState(profile: MemberProfile): FormState {
     contactPhone: profile.contactPhone ?? "",
     address: profile.address ?? "",
     locationUrl: profile.locationUrl ?? "",
+    openingHours: profile.openingHours ?? "",
+    productsServices: profile.productsServices ?? "",
     instagram: profile.socialLinks?.instagram ?? "",
     facebook: profile.socialLinks?.facebook ?? "",
     youtube: profile.socialLinks?.youtube ?? "",
@@ -189,6 +193,8 @@ export function BusinessProfileEditor({
       contactPhone: form.contactPhone.trim() || null,
       address: form.address.trim() || null,
       locationUrl: form.locationUrl.trim() || null,
+      openingHours: form.openingHours.trim() || null,
+      productsServices: form.productsServices.trim() || null,
       socialLinks: hasAnySocial ? socialLinks : null,
       feedbackEnabled: form.feedbackEnabled,
     };
@@ -551,6 +557,40 @@ export function BusinessProfileEditor({
                   onChange={(e) => updateField("address", e.target.value)}
                   placeholder="Street, Area, City, PIN"
                   className={INPUT_BASE}
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label
+                  htmlFor="openingHours"
+                  className="block text-[12.5px] font-semibold text-[#374151]"
+                >
+                  Opening Hours
+                </label>
+                <input
+                  id="openingHours"
+                  type="text"
+                  value={form.openingHours}
+                  onChange={(e) => updateField("openingHours", e.target.value)}
+                  placeholder="e.g. Mon–Sat: 9:00 AM – 8:00 PM, Sun: Closed"
+                  className={INPUT_BASE}
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label
+                  htmlFor="productsServices"
+                  className="block text-[12.5px] font-semibold text-[#374151]"
+                >
+                  Products &amp; Services
+                </label>
+                <textarea
+                  id="productsServices"
+                  rows={3}
+                  value={form.productsServices}
+                  onChange={(e) => updateField("productsServices", e.target.value)}
+                  placeholder="List your key products or services separated by commas or lines"
+                  className="mt-1.5 w-full rounded-xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-[13.5px] text-[#111827] placeholder:text-[#9CA3AF] outline-none transition-colors focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/15"
                 />
               </div>
             </div>
