@@ -17,6 +17,7 @@ import {
   Loader2,
   LogOut,
   MessageSquare,
+  PhoneCall,
   QrCode,
   Search,
   Settings,
@@ -26,6 +27,7 @@ import {
 import { AdminAnalyticsCharts } from "@/components/admin/admin-analytics-charts";
 import { AdminFeedbackPanel } from "@/components/admin/admin-feedback-panel";
 import { AdminRewardsPanel } from "@/components/admin/admin-rewards-panel";
+import { AdminSalesLeadsPanel } from "@/components/admin/admin-sales-leads-panel";
 import { AuditLogsPanel } from "@/components/admin/audit-logs-panel";
 import { MembersPanel } from "@/components/admin/members-panel";
 import { QrCodesPanel } from "@/components/admin/qr-codes-panel";
@@ -61,6 +63,7 @@ type NavId =
   | "qr-codes"
   | "feedbacks"
   | "sales-management"
+  | "sales-follow-ups"
   | "sales-reports"
   | "rewards"
   | "reports"
@@ -77,6 +80,7 @@ const NAV_ITEMS: ReadonlyArray<{
   { id: "registrations", label: "Registrations", icon: UserPlus, hasBadge: true },
   { id: "members", label: "Members", icon: Users },
   { id: "sales-management", label: "Sales Management", icon: Briefcase },
+  { id: "sales-follow-ups", label: "Sales Follow-ups", icon: PhoneCall },
   { id: "sales-reports", label: "Sales Reports", icon: BarChart3 },
   { id: "rewards", label: "Referral & Rewards", icon: Gift },
   { id: "approvals", label: "Approvals", icon: CheckCircle2 },
@@ -372,6 +376,8 @@ export default function SuperAdminDashboardPage() {
             <AdminFeedbackPanel isAuthenticated={isAdminSession} />
           ) : activeNav === "sales-management" ? (
             <SalesManagementPanel isAuthenticated={isAdminSession} />
+          ) : activeNav === "sales-follow-ups" ? (
+            <AdminSalesLeadsPanel isAuthenticated={isAdminSession} />
           ) : activeNav === "sales-reports" ? (
             <SalesReportsPanel isAuthenticated={isAdminSession} />
           ) : activeNav === "rewards" ? (

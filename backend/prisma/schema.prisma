@@ -54,6 +54,16 @@ enum WebsiteRewardStatus {
   DELIVERED
 }
 
+enum SalesLeadStatus {
+  NEW
+  FOLLOW_UP_REQUIRED
+  CONTACTED
+  INTERESTED
+  WAITING_FOR_PAYMENT
+  CONVERTED
+  NOT_INTERESTED
+}
+
 enum AccountStatus {
   ACTIVE
   DEACTIVATED
@@ -93,6 +103,8 @@ model User {
   memberProfile          MemberProfile?
   walletAccount          WalletAccount?
   createdMemberProfiles  MemberProfile[]        @relation("SalesExecutiveCreator")
+  createdSalesLeads      SalesLead[]            @relation("SalesLeadCreator")
+  assignedSalesLeads     SalesLead[]            @relation("SalesLeadAssignee")
   createdBusinessSites   BusinessSite[]         @relation("SalesBusinessSiteCreator")
   memberBusinessSites    BusinessSite[]         @relation("MemberBusinessSites")
   changeRequests         ProfileChangeRequest[] @relation("MemberChangeRequests")
@@ -161,8 +173,9 @@ model MemberProfile {
   qrCode           QrCode?
   feedbacks        Feedback[]
   changeRequests   ProfileChangeRequest[]
-  referralsMade    MemberReferral[]       @relation("ReferrerRelation")
-  referralReceived MemberReferral?        @relation("ReferredRelation")
+  referralsMade     MemberReferral[]       @relation("ReferrerRelation")
+  referralReceived  MemberReferral?        @relation("ReferredRelation")
+  convertedFromLead SalesLead?             @relation("ConvertedLeadMember")
 
   @@index([applicationStatus])
   @@index([createdBySalesId])
@@ -374,4 +387,43 @@ model MemberReferral {
 
   @@index([referrerMemberProfileId, status])
   @@map("member_referrals")
+}
+
+model SalesLead {
+  id                       String          @id @default(cuid())
+  createdBySalesId         String
+  createdBySales           User            @relation("SalesLeadCreator", fields: [createdBySalesId], references: [id], onDelete: Cascade)
+  assignedSalesId          String?
+  assignedSales            User?           @relation("SalesLeadAssignee", fields: [assignedSalesId], references: [id], onDelete: SetNull)
+  contactName              String?
+  businessName             String?
+  mobile                   String?
+  whatsappNumber           String?
+  email                    String?
+  category                 String?
+  address                  String?
+  locationUrl              String?
+  websiteUrl               String?
+  socialLinks              Json?
+  requirements             String?
+  notes                    String?
+  postponeReason           String?
+  followUpDate             DateTime?
+  followUpTime             String?
+  status                   SalesLeadStatus @default(NEW)
+  internalAdminNotes       String?
+  referralCode             String?
+  convertedMemberProfileId String?         @unique
+  convertedMemberProfile   MemberProfile?  @relation("ConvertedLeadMember", fields: [convertedMemberProfileId], references: [id], onDelete: SetNull)
+  convertedAt              DateTime?
+  createdAt                DateTime        @default(now())
+  updatedAt                DateTime        @updatedAt
+
+  @@index([createdBySalesId])
+  @@index([assignedSalesId])
+  @@index([status])
+  @@index([followUpDate])
+  @@index([email])
+  @@index([mobile])
+  @@map("sales_leads")
 }

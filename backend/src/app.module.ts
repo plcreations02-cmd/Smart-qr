@@ -10,6 +10,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { QrModule } from './qr/qr.module';
 import { RegistrationsModule } from './registrations/registrations.module';
 import { RewardsModule } from './rewards/rewards.module';
+import { SalesLeadsModule } from './sales-leads/sales-leads.module';
 import { SalesModule } from './sales/sales.module';
 import { UploadsModule } from './uploads/uploads.module';
 
@@ -29,6 +30,7 @@ import { UploadsModule } from './uploads/uploads.module';
     FeedbackModule,
     UploadsModule,
     SalesModule,
+    SalesLeadsModule,
     RewardsModule,
   ],
 })

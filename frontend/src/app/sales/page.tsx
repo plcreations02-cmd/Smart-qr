@@ -12,10 +12,12 @@ import {
   ExternalLink,
   Eye,
   FileEdit,
+  FileText,
   Home,
   Loader2,
   LogOut,
   Plus,
+  Save,
   Search,
   Settings,
   UserPlus,
@@ -28,8 +30,9 @@ import { PlLogo } from "@/components/brand/pl-logo";
 import { ChangePasswordCard } from "@/components/auth/change-password-card";
 import { BusinessAssetUpload } from "@/components/sales/business-asset-upload";
 import { QrThemeSelector } from "@/components/sales/qr-theme-selector";
+import { SalesDraftsPanel } from "@/components/sales/sales-drafts-panel";
 import { SalesWalletPanel } from "@/components/sales/sales-wallet-panel";
-import type { QrThemeKey } from "@/components/qr/qr-theme-landing";
+import { QR_THEME_OPTIONS, type QrThemeKey } from "@/components/qr/qr-theme-landing";
 import { clearAuthSession, getAuthSession } from "@/lib/auth";
 import { getInitials, type ChangeRequestItem } from "@/lib/member-api";
 import {
@@ -42,11 +45,21 @@ import {
   type SalesMemberListItem,
   type SalesStatsResponse,
 } from "@/lib/sales-api";
+import {
+  convertSalesLead,
+  createSalesLead,
+  fromDateTimeLocalValue,
+  getShortLeadId,
+  toDateTimeLocalValue,
+  updateSalesLead,
+  type SalesLeadItem,
+} from "@/lib/sales-leads-api";
 import { cn } from "@/lib/utils";
 
 type SalesNavId =
   | "dashboard"
   | "add-member"
+  | "my-drafts"
   | "my-members"
   | "change-requests"
   | "wallet"
@@ -59,6 +72,7 @@ const SALES_NAV_ITEMS: ReadonlyArray<{
 }> = [
   { id: "dashboard", label: "Dashboard", icon: Home },
   { id: "add-member", label: "Add Member", icon: UserPlus },
+  { id: "my-drafts", label: "My Drafts", icon: FileText },
   { id: "my-members", label: "My Members", icon: Users },
   { id: "change-requests", label: "Change Requests", icon: FileEdit },
   { id: "wallet", label: "Wallet", icon: Wallet },
@@ -133,6 +147,9 @@ interface AddMemberFormState {
   qrTheme: QrThemeKey;
   feedbackEnabled: boolean;
   referralCode: string;
+  notes: string;
+  reasonForPostponing: string;
+  followUpAt: string;
 }
 
 const INITIAL_MEMBER_FORM: AddMemberFormState = {
@@ -159,6 +176,9 @@ const INITIAL_MEMBER_FORM: AddMemberFormState = {
   qrTheme: "MODERN_BUSINESS",
   feedbackEnabled: true,
   referralCode: "",
+  notes: "",
+  reasonForPostponing: "",
+  followUpAt: "",
 };
 
 interface SiteFormState {
@@ -221,6 +241,12 @@ export default function SalesPortalPage() {
 
   const [memberForm, setMemberForm] = useState<AddMemberFormState>(INITIAL_MEMBER_FORM);
   const [isCreatingMember, setIsCreatingMember] = useState(false);
+  const [isSavingDraft, setIsSavingDraft] = useState(false);
+  const [convertingLeadId, setConvertingLeadId] = useState<string | null>(null);
+  const [convertingLeadLabel, setConvertingLeadLabel] = useState<string | null>(null);
+  const [draftsRefreshKey, setDraftsRefreshKey] = useState(0);
+  const [activeDraftsCount, setActiveDraftsCount] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
 
   const [viewMember, setViewMember] = useState<SalesMemberListItem | null>(null);
   const [siteTargetMember, setSiteTargetMember] = useState<SalesMemberListItem | null>(null);
@@ -264,6 +290,126 @@ export default function SalesPortalPage() {
     void loadDashboardData();
   }, [loadDashboardData, router]);
 
+  function showToast(message: string) {
+    setToast(message);
+    window.setTimeout(() => {
+      setToast((current) => (current === message ? null : current));
+    }, 4500);
+  }
+
+  function handleStartConvertDraft(lead: SalesLeadItem) {
+    const allowedThemes = new Set<string>(QR_THEME_OPTIONS.map((t) => t.key));
+    const theme: QrThemeKey = allowedThemes.has(String(lead.qrTheme ?? ""))
+      ? (lead.qrTheme as QrThemeKey)
+      : "MODERN_BUSINESS";
+
+    setMemberForm({
+      ownerName: lead.ownerName ?? "",
+      username: lead.username ?? "",
+      email: lead.email ?? "",
+      password: "",
+      mobile: lead.mobile ?? "",
+      whatsappNumber: lead.whatsappNumber ?? "",
+      businessName: lead.businessName ?? "",
+      category: lead.category ?? "",
+      address: lead.address ?? "",
+      locationUrl: lead.locationUrl ?? "",
+      description: lead.description ?? "",
+      websiteUrl: lead.websiteUrl ?? "",
+      googleReviewUrl: lead.googleReviewUrl ?? "",
+      instagram: lead.instagram ?? "",
+      facebook: lead.facebook ?? "",
+      youtube: lead.youtube ?? "",
+      openingHours: lead.openingHours ?? "",
+      productsServices: lead.productsServices ?? "",
+      logoUrl: lead.logoUrl ?? "",
+      bannerUrl: lead.bannerUrl ?? "",
+      qrTheme: theme,
+      feedbackEnabled: lead.feedbackEnabled ?? true,
+      referralCode: lead.referralCode ?? "",
+      notes: lead.notes ?? "",
+      reasonForPostponing: lead.reasonForPostponing ?? "",
+      followUpAt: toDateTimeLocalValue(lead.followUpAt),
+    });
+    setConvertingLeadId(lead.id);
+    setConvertingLeadLabel(getShortLeadId(lead));
+    setBanner(null);
+    setActiveNav("add-member");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function handleSaveDraft() {
+    setBanner(null);
+    const hasAnyIdentifier = Boolean(
+      memberForm.businessName.trim() ||
+        memberForm.ownerName.trim() ||
+        memberForm.mobile.trim() ||
+        memberForm.whatsappNumber.trim() ||
+        memberForm.email.trim()
+    );
+    if (!hasAnyIdentifier) {
+      setBanner({
+        type: "error",
+        text: "Enter at least a Business Name, Owner Name, Phone, or Email before saving a draft.",
+      });
+      return;
+    }
+
+    setIsSavingDraft(true);
+    try {
+      const payload = {
+        ownerName: memberForm.ownerName.trim() || undefined,
+        username: memberForm.username.trim() || undefined,
+        email: memberForm.email.trim() || undefined,
+        mobile: memberForm.mobile.trim() || undefined,
+        whatsappNumber: memberForm.whatsappNumber.trim() || undefined,
+        businessName: memberForm.businessName.trim() || undefined,
+        category: memberForm.category.trim() || undefined,
+        address: memberForm.address.trim() || undefined,
+        locationUrl: memberForm.locationUrl.trim() || undefined,
+        description: memberForm.description.trim() || undefined,
+        websiteUrl: memberForm.websiteUrl.trim() || undefined,
+        googleReviewUrl: memberForm.googleReviewUrl.trim() || undefined,
+        instagram: memberForm.instagram.trim() || undefined,
+        facebook: memberForm.facebook.trim() || undefined,
+        youtube: memberForm.youtube.trim() || undefined,
+        openingHours: memberForm.openingHours.trim() || undefined,
+        productsServices: memberForm.productsServices.trim() || undefined,
+        logoUrl: memberForm.logoUrl.trim() || null,
+        bannerUrl: memberForm.bannerUrl.trim() || null,
+        qrTheme: memberForm.qrTheme,
+        feedbackEnabled: memberForm.feedbackEnabled,
+        referralCode: memberForm.referralCode.trim().toUpperCase() || undefined,
+        notes: memberForm.notes.trim() || undefined,
+        reasonForPostponing: memberForm.reasonForPostponing.trim() || undefined,
+        followUpAt: fromDateTimeLocalValue(memberForm.followUpAt),
+      };
+
+      const saved = convertingLeadId
+        ? await updateSalesLead(convertingLeadId, payload)
+        : await createSalesLead({
+            ...payload,
+            status: payload.followUpAt || payload.reasonForPostponing ? "FOLLOW_UP_REQUIRED" : "NEW",
+          });
+
+      const shortId = getShortLeadId(saved);
+      setMemberForm(INITIAL_MEMBER_FORM);
+      setConvertingLeadId(null);
+      setConvertingLeadLabel(null);
+      setDraftsRefreshKey((k) => k + 1);
+      const confirmationText = `Draft ${shortId} saved! You can view and follow up anytime in My Drafts.`;
+      setBanner({ type: "success", text: confirmationText });
+      showToast(confirmationText);
+    } catch (error) {
+      setBanner({
+        type: "error",
+        text: error instanceof Error ? error.message : "Failed to save draft.",
+      });
+    } finally {
+      setIsSavingDraft(false);
+    }
+  }
+
   async function handleCreateMember(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBanner(null);
@@ -283,7 +429,7 @@ export default function SalesPortalPage() {
 
     setIsCreatingMember(true);
     try {
-      await createSalesMember({
+      const payload = {
         ownerName: memberForm.ownerName.trim(),
         username: memberForm.username.trim(),
         email: memberForm.email.trim(),
@@ -310,12 +456,24 @@ export default function SalesPortalPage() {
         qrTheme: memberForm.qrTheme,
         feedbackEnabled: memberForm.feedbackEnabled,
         referralCode: memberForm.referralCode.trim().toUpperCase() || undefined,
-      });
+      };
+
+      const wasDraft = Boolean(convertingLeadId);
+      if (convertingLeadId) {
+        await convertSalesLead(convertingLeadId, payload);
+      } else {
+        await createSalesMember(payload);
+      }
+
       setMemberForm(INITIAL_MEMBER_FORM);
-      setBanner({
-        type: "success",
-        text: "Member registered successfully! They are now visible under My Members.",
-      });
+      setConvertingLeadId(null);
+      setConvertingLeadLabel(null);
+      setDraftsRefreshKey((k) => k + 1);
+      const msg = wasDraft
+        ? "Draft converted and member registered successfully! Visible under My Members."
+        : "Member registered successfully! They are now visible under My Members.";
+      setBanner({ type: "success", text: msg });
+      showToast(msg);
       await loadDashboardData();
       setActiveNav("my-members");
     } catch (error) {
@@ -549,6 +707,10 @@ export default function SalesPortalPage() {
                     <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-bold">
                       {pendingReqCount}
                     </span>
+                  ) : item.id === "my-drafts" && activeDraftsCount > 0 ? (
+                    <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-bold">
+                      {activeDraftsCount}
+                    </span>
                   ) : null}
                 </button>
               );
@@ -744,12 +906,36 @@ export default function SalesPortalPage() {
             >
               <div className="border-b border-[#F3F4F6] pb-4">
                 <h2 className="text-[18px] font-extrabold text-[#111827]">
-                  Add New Member
+                  {convertingLeadId ? "Complete Draft Registration" : "Add New Member"}
                 </h2>
                 <p className="mt-0.5 text-[13px] text-[#6B7280]">
-                  Create a member account with business details, Logo &amp; Banner images, and a Smart QR theme.
+                  Create a member account with business details, Logo &amp; Banner images, and a Smart QR theme — or save partial details as a draft to follow up later.
                 </p>
               </div>
+
+              {convertingLeadId ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FED7AA] bg-[#FFF7ED] px-4 py-3 text-[13px] text-[#C2410C]">
+                  <span className="flex items-center gap-2 font-semibold">
+                    <FileText className="h-4 w-4 shrink-0" />
+                    Converting Draft{" "}
+                    <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[11.5px] font-bold text-[#111827]">
+                      {convertingLeadLabel || convertingLeadId}
+                    </span>
+                    — Fill missing required fields (e.g. password) and click Complete Registration.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConvertingLeadId(null);
+                      setConvertingLeadLabel(null);
+                      setMemberForm(INITIAL_MEMBER_FORM);
+                    }}
+                    className="rounded-lg bg-white px-3 py-1 text-[12px] font-bold text-[#EA580C] ring-1 ring-[#FDBA74] hover:bg-[#FFEDD5]"
+                  >
+                    Cancel Draft
+                  </button>
+                </div>
+              ) : null}
 
               <section>
                 <h3 className="text-[12px] font-bold uppercase tracking-[0.06em] text-[#EA580C]">
@@ -1049,26 +1235,110 @@ export default function SalesPortalPage() {
                 </div>
               </section>
 
-              <div className="flex justify-end border-t border-[#F3F4F6] pt-5">
+              <section className="border-t border-[#F3F4F6] pt-5">
+                <h3 className="text-[12px] font-bold uppercase tracking-[0.06em] text-[#EA580C]">
+                  Draft &amp; Follow-up Details (Optional)
+                </h3>
+                <p className="mt-1 text-[12.5px] text-[#6B7280]">
+                  If the customer is not ready to register today, fill these optional notes and click <strong>Save as Draft</strong>.
+                </p>
+                <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div>
+                    <label className="block text-[12.5px] font-semibold text-[#374151]">
+                      Preferred Follow-up Date &amp; Time
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={memberForm.followUpAt}
+                      onChange={(e) => setMemberForm((p) => ({ ...p, followUpAt: e.target.value }))}
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12.5px] font-semibold text-[#374151]">
+                      Reason for Postponing
+                    </label>
+                    <input
+                      type="text"
+                      value={memberForm.reasonForPostponing}
+                      onChange={(e) =>
+                        setMemberForm((p) => ({ ...p, reasonForPostponing: e.target.value }))
+                      }
+                      placeholder="e.g. Owner unavailable, payment next Friday..."
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-[12.5px] font-semibold text-[#374151]">
+                      Requirements / Notes
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={memberForm.notes}
+                      onChange={(e) => setMemberForm((p) => ({ ...p, notes: e.target.value }))}
+                      placeholder="Custom QR requirements, branch count, pricing discussed..."
+                      className={TEXTAREA_CLASS}
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#F3F4F6] pt-5">
+                <button
+                  type="button"
+                  onClick={() => void handleSaveDraft()}
+                  disabled={isSavingDraft || isCreatingMember}
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-[#111827] bg-white px-6 text-[14px] font-bold text-[#111827] transition-colors hover:bg-[#111827] hover:text-white disabled:opacity-60"
+                >
+                  {isSavingDraft ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Saving Draft...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-4 w-4" />
+                      <span>Save as Draft</span>
+                    </>
+                  )}
+                </button>
                 <button
                   type="submit"
-                  disabled={isCreatingMember}
+                  disabled={isCreatingMember || isSavingDraft}
                   className="inline-flex h-11 items-center gap-2 rounded-full bg-[#F97316] px-7 text-[14px] font-bold text-white shadow-[0_6px_14px_rgba(249,115,22,0.28)] hover:bg-[#EA580C] disabled:opacity-65"
                 >
                   {isCreatingMember ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Creating Member...</span>
+                      <span>{convertingLeadId ? "Converting..." : "Registering..."}</span>
                     </>
                   ) : (
                     <>
                       <UserPlus className="h-4 w-4" />
-                      <span>Create Member</span>
+                      <span>Complete Registration</span>
                     </>
                   )}
                 </button>
               </div>
             </form>
+          ) : activeNav === "my-drafts" ? (
+            <SalesDraftsPanel
+              refreshKey={draftsRefreshKey}
+              onCompleteRegistration={handleStartConvertDraft}
+              onNewDraft={() => {
+                setConvertingLeadId(null);
+                setConvertingLeadLabel(null);
+                setMemberForm(INITIAL_MEMBER_FORM);
+                setActiveNav("add-member");
+              }}
+              onNotify={(nextBanner) => {
+                setBanner(nextBanner);
+                if (nextBanner.type === "success") {
+                  showToast(nextBanner.text);
+                }
+              }}
+              onCountChange={setActiveDraftsCount}
+            />
           ) : activeNav === "my-members" ? (
             <div className="mt-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-[#F1EDE8] bg-white p-4 shadow-sm">
@@ -1560,6 +1830,24 @@ export default function SalesPortalPage() {
               </button>
             </div>
           </form>
+        </div>
+      ) : null}
+      {toast ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-[70] flex max-w-sm items-center gap-2.5 rounded-2xl border border-[#86EFAC] bg-[#15803D] px-4 py-3 text-[13px] font-semibold text-white shadow-[0_12px_28px_rgba(21,128,61,0.35)]"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span className="flex-1">{toast}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss toast"
+            className="opacity-80 hover:opacity-100"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       ) : null}
     </div>
