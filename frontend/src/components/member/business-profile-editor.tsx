@@ -83,17 +83,39 @@ const INPUT_BASE =
 const INPUT_ERROR =
   "border-[#EF4444] focus:border-[#EF4444] focus:ring-[#EF4444]/15";
 
-const LOCKED_FIELD_OPTIONS = [
-  "Logo",
-  "Banner",
-  "Description",
-  "Website URL",
-  "Social Links",
-  "Address",
-  "Mobile Number",
-  "Google Reviews Link",
-  "Sales Executive Assigned",
+export interface LockedFieldOption {
+  key: string;
+  label: string;
+}
+
+export const LOCKED_FIELD_OPTIONS: readonly LockedFieldOption[] = [
+  { key: "logoUrl", label: "Logo" },
+  { key: "bannerUrl", label: "Banner" },
+  { key: "description", label: "Description" },
+  { key: "websiteUrl", label: "Website URL" },
+  { key: "googleReviewUrl", label: "Google Reviews Link" },
+  { key: "feedbackUrl", label: "Feedback URL" },
+  { key: "socialLinks", label: "Social Links" },
+  { key: "address", label: "Address" },
+  { key: "mobile", label: "Mobile Number" },
+  { key: "qrTheme", label: "QR Theme" },
 ] as const;
+
+const LOCKED_FIELD_LABEL_BY_KEY: ReadonlyMap<string, string> = new Map(
+  LOCKED_FIELD_OPTIONS.map((opt) => [opt.key, opt.label])
+);
+
+const LOCKED_FIELD_KEY_BY_LABEL: ReadonlyMap<string, string> = new Map(
+  LOCKED_FIELD_OPTIONS.map((opt) => [opt.label, opt.key])
+);
+
+export function resolveLockedFieldKey(fieldKeyOrLabel: string): string {
+  const trimmed = fieldKeyOrLabel.trim();
+  if (LOCKED_FIELD_LABEL_BY_KEY.has(trimmed)) {
+    return trimmed;
+  }
+  return LOCKED_FIELD_KEY_BY_LABEL.get(trimmed) ?? trimmed;
+}
 
 export function BusinessProfileEditor({
   profile,
@@ -111,7 +133,7 @@ export function BusinessProfileEditor({
 
   // Correction Request Modal State
   const [requestModalOpen, setRequestModalOpen] = useState(false);
-  const [requestField, setRequestField] = useState<string>("Description");
+  const [requestField, setRequestField] = useState<string>("description");
   const [requestValue, setRequestValue] = useState<string>("");
   const [requestReason, setRequestReason] = useState<string>("");
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
@@ -138,8 +160,8 @@ export function BusinessProfileEditor({
     }
   }
 
-  function openCorrectionModal(fieldLabel: string) {
-    setRequestField(fieldLabel);
+  function openCorrectionModal(fieldKeyOrLabel: string) {
+    setRequestField(resolveLockedFieldKey(fieldKeyOrLabel));
     setRequestValue("");
     setRequestReason("");
     setRequestError(null);
@@ -213,16 +235,18 @@ export function BusinessProfileEditor({
     }
 
     setIsSubmittingRequest(true);
+    const fieldKey = resolveLockedFieldKey(requestField);
+    const fieldLabel = LOCKED_FIELD_LABEL_BY_KEY.get(fieldKey) ?? fieldKey;
     try {
       await submitChangeRequest({
-        fieldName: requestField,
+        fieldName: fieldKey,
         requestedValue: requestValue.trim(),
         reason: requestReason.trim(),
       });
       setRequestModalOpen(false);
       setSaveBanner({
         type: "success",
-        message: `Correction request for "${requestField}" sent for review!`,
+        message: `Correction request for "${fieldLabel}" sent for review!`,
       });
     } catch (error) {
       setRequestError(
@@ -578,13 +602,14 @@ export function BusinessProfileEditor({
             </div>
 
             {[
-              { label: "Description", value: profile.description },
-              { label: "Website URL", value: profile.websiteUrl },
-              { label: "Address", value: profile.address },
-              { label: "Mobile Number", value: profile.mobile },
-              { label: "Google Reviews Link", value: profile.googleReviewUrl },
-              { label: "Sales Executive Assigned", value: assignedSalesExec },
+              { key: "description", label: "Description", value: profile.description },
+              { key: "websiteUrl", label: "Website URL", value: profile.websiteUrl },
+              { key: "address", label: "Address", value: profile.address },
+              { key: "mobile", label: "Mobile Number", value: profile.mobile },
+              { key: "googleReviewUrl", label: "Google Reviews Link", value: profile.googleReviewUrl },
+              { key: null, label: "Sales Executive Assigned", value: assignedSalesExec },
               {
+                key: "socialLinks",
                 label: "Social Links",
                 value: socialSummary.length > 0 ? socialSummary.join(" • ") : null,
               },
@@ -602,14 +627,20 @@ export function BusinessProfileEditor({
                   <span className="text-[11.5px] font-bold uppercase tracking-wide text-[#6B7280]">
                     {item.label}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => openCorrectionModal(item.label)}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#EA580C] hover:underline"
-                  >
-                    <Lock className="h-2.5 w-2.5" />
-                    Request change
-                  </button>
+                  {item.key ? (
+                    <button
+                      type="button"
+                      onClick={() => openCorrectionModal(item.key)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#EA580C] hover:underline"
+                    >
+                      <Lock className="h-2.5 w-2.5" />
+                      Request change
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#E5E7EB] px-2 py-0.5 text-[10px] font-bold text-[#374151]">
+                      <Lock className="h-2.5 w-2.5" /> Locked
+                    </span>
+                  )}
                 </div>
                 <p className="mt-1 break-words text-[13px] text-[#374151]">
                   {item.value?.trim() || "—"}
@@ -691,8 +722,8 @@ export function BusinessProfileEditor({
                 className={INPUT_BASE}
               >
                 {LOCKED_FIELD_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}
                   </option>
                 ))}
               </select>

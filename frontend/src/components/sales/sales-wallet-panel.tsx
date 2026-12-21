@@ -156,7 +156,7 @@ export function SalesWalletPanel() {
             {formatRewardsInr(wallet.availableBalanceInr)}
           </h2>
           <p className="mt-1 text-[12.5px] text-white/75">
-            Earn ₹20 commission for each approved business registration you onboard.
+            Earn ₹20 commission once each business registration is approved, paid, and its permanent QR code is activated.
           </p>
         </div>
         <button

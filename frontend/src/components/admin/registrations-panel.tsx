@@ -248,7 +248,23 @@ export function RegistrationsPanel({
         decision,
         decisionNote: decisionNote.trim() || undefined,
       });
-      setDetail(updated);
+      // Re-fetch full registration detail so payments/user fields are never dropped
+      try {
+        const refreshed = await getAdminRegistrationDetail(selectedRegId);
+        setDetail(refreshed);
+      } catch {
+        setDetail((prev) =>
+          prev
+            ? {
+                ...prev,
+                registrationStatus:
+                  updated?.registrationStatus ??
+                  (updated as { registrationApprovalStatus?: string })?.registrationApprovalStatus ??
+                  (decision === "APPROVE" ? "APPROVED" : "REJECTED"),
+              }
+            : updated
+        );
+      }
       setRegActionBanner({
         type: "success",
         text: `Registration ${decision === "APPROVE" ? "approved" : "rejected"} independently of payment status.`,
@@ -761,15 +777,15 @@ export function RegistrationsPanel({
                 {/* Payments Section */}
                 <div>
                   <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#6B7280]">
-                    ₹100 Registration Payment Details ({detail.payments.length})
+                    ₹100 Registration Payment Details ({(detail.payments ?? []).length})
                   </h4>
-                  {detail.payments.length === 0 ? (
+                  {(detail.payments ?? []).length === 0 ? (
                     <p className="rounded-xl border border-dashed border-[#E5E0D8] p-4 text-center text-xs text-[#6B7280]">
                       No payment submission recorded yet.
                     </p>
                   ) : (
                     <div className="space-y-2.5">
-                      {detail.payments.map((payment) => {
+                      {(detail.payments ?? []).map((payment) => {
                         const safeProof = getSafeExternalUrl(payment.proofUrl);
                         return (
                           <div

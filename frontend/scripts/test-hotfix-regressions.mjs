@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+const root = path.resolve(import.meta.dirname, "../..");
+
+// 1. Parse backend CHANGE_REQUEST_ALLOWED_FIELDS
+const backendConst = fs.readFileSync(
+  path.join(root, "backend/src/members/member-profile-whitelist.constants.ts"),
+  "utf8"
+);
+const backendMatch = backendConst.match(/CHANGE_REQUEST_ALLOWED_FIELDS\s*=\s*\[([\s\S]*?)\]\s*as const/);
+assert.ok(backendMatch, "CHANGE_REQUEST_ALLOWED_FIELDS not found");
+const backendKeys = [...backendMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+assert.equal(backendKeys.length, 10, `Expected 10 backend locked fields, got ${backendKeys.length}`);
+
+// 2. Parse frontend LOCKED_FIELD_OPTIONS keys
+const editorSrc = fs.readFileSync(
+  path.join(root, "frontend/src/components/member/business-profile-editor.tsx"),
+  "utf8"
+);
+const feMatch = editorSrc.match(/LOCKED_FIELD_OPTIONS:\s*readonly\s+LockedFieldOption\[\]\s*=\s*\[([\s\S]*?)\]\s*as const/);
+assert.ok(feMatch, "LOCKED_FIELD_OPTIONS not found");
+const feKeys = [...feMatch[1].matchAll(/key:\s*"([^"]+)"/g)].map((m) => m[1]);
+
+assert.deepEqual(
+  [...feKeys].sort(),
+  [...backendKeys].sort(),
+  `Frontend LOCKED_FIELD_OPTIONS keys must match backend CHANGE_REQUEST_ALLOWED_FIELDS.\nFE: ${feKeys}\nBE: ${backendKeys}`
+);
+
+// 3. Ensure Website URL maps specifically to websiteUrl
+assert.ok(
+  feMatch[1].includes('{ key: "websiteUrl", label: "Website URL" }'),
+  "Website URL must map to key 'websiteUrl'"
+);
+
+// 4. Ensure registrations-panel guards detail.payments and re-fetches full detail
+const regPanelSrc = fs.readFileSync(
+  path.join(root, "frontend/src/components/admin/registrations-panel.tsx"),
+  "utf8"
+);
+assert.ok(
+  regPanelSrc.includes("(detail.payments ?? []).length"),
+  "registrations-panel must guard detail.payments with nullish fallback"
+);
+assert.ok(
+  regPanelSrc.includes("const refreshed = await getAdminRegistrationDetail(selectedRegId);"),
+  "handleRegistrationDecision must re-fetch full registration detail"
+);
+
+// 5. Ensure Sales Wallet copy mentions QR activation trigger
+const walletSrc = fs.readFileSync(
+  path.join(root, "frontend/src/components/sales/sales-wallet-panel.tsx"),
+  "utf8"
+);
+assert.ok(
+  walletSrc.includes("permanent QR code is activated"),
+  "sales-wallet-panel copy should explain QR activation requirement"
+);
+
+console.log("PASS: 5/5 hotfix regression assertions succeeded (all 10 locked-field keys aligned with backend).");

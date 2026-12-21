@@ -462,18 +462,20 @@ export class AdminSalesService {
         select: SAFE_MEMBER_PROFILE_SELECT,
       });
 
-      await this.auditService.record(tx, {
-        actorId: adminUserId,
-        action: isApprove ? 'REGISTRATION_SEPARATE_APPROVED' : 'REGISTRATION_SEPARATE_REJECTED',
-        entityType: 'MemberProfile',
-        entityId: id,
-        details: {
-          businessName: profile.businessName,
-          previousStatus: profile.registrationApprovalStatus,
-          newStatus: nextStatus,
-          reason,
-        },
-      });
+      if (profile.registrationApprovalStatus !== nextStatus) {
+        await this.auditService.record(tx, {
+          actorId: adminUserId,
+          action: isApprove ? 'REGISTRATION_SEPARATE_APPROVED' : 'REGISTRATION_SEPARATE_REJECTED',
+          entityType: 'MemberProfile',
+          entityId: id,
+          details: {
+            businessName: profile.businessName,
+            previousStatus: profile.registrationApprovalStatus,
+            newStatus: nextStatus,
+            reason,
+          },
+        });
+      }
 
       return updated;
     });
