@@ -3,6 +3,8 @@ import bcrypt from 'bcryptjs';
 
 const REQUIRED_DB_NAME = 'plcreations_smartqr';
 const REQUIRED_DB_ROLE = 'smartqr_app';
+const FORBIDDEN_DB_ROLES = new Set(['postgres', 'root', 'superuser']);
+const VALID_ROLE_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 async function main() {
   const email = (process.env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase();
@@ -19,15 +21,29 @@ async function main() {
     throw new Error('SUPER_ADMIN_PASSWORD must be at least 8 characters long.');
   }
 
+  const expectedDbName = (process.env.EXPECTED_DB_NAME || REQUIRED_DB_NAME).trim();
+  const expectedDbRole = (process.env.EXPECTED_DB_ROLE || REQUIRED_DB_ROLE).trim();
+
+  if (expectedDbName !== REQUIRED_DB_NAME) {
+    throw new Error(
+      `Refusing to seed: EXPECTED_DB_NAME must be "${REQUIRED_DB_NAME}".`,
+    );
+  }
+  if (!VALID_ROLE_PATTERN.test(expectedDbRole) || FORBIDDEN_DB_ROLES.has(expectedDbRole.toLowerCase())) {
+    throw new Error(
+      `Refusing to seed: EXPECTED_DB_ROLE "${expectedDbRole}" is invalid or privileged.`,
+    );
+  }
+
   const prisma = new PrismaClient();
   try {
     const rows = await prisma.$queryRaw`
       SELECT current_database() AS database_name, current_user AS role_name
     `;
     const row = rows[0];
-    if (row?.database_name !== REQUIRED_DB_NAME || row?.role_name !== REQUIRED_DB_ROLE) {
+    if (row?.database_name !== expectedDbName || row?.role_name !== expectedDbRole) {
       throw new Error(
-        `Refusing to seed: connected to database "${row?.database_name ?? 'unknown'}" as role "${row?.role_name ?? 'unknown'}" (expected "${REQUIRED_DB_NAME}" as "${REQUIRED_DB_ROLE}").`,
+        `Refusing to seed: connected to database "${row?.database_name ?? 'unknown'}" as role "${row?.role_name ?? 'unknown'}" (expected "${expectedDbName}" as "${expectedDbRole}").`,
       );
     }
 

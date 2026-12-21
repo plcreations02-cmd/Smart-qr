@@ -2,6 +2,8 @@ import { PrismaClient } from '@prisma/client';
 
 const REQUIRED_DB_NAME = 'plcreations_smartqr';
 const REQUIRED_DB_ROLE = 'smartqr_app';
+const FORBIDDEN_DB_ROLES = new Set(['postgres', 'root', 'superuser']);
+const VALID_ROLE_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function sanitizeError(error) {
   const raw =
@@ -66,7 +68,11 @@ async function main() {
   const expectedDbName = (process.env.EXPECTED_DB_NAME || REQUIRED_DB_NAME).trim();
   const expectedDbRole = (process.env.EXPECTED_DB_ROLE || REQUIRED_DB_ROLE).trim();
 
-  if (expectedDbName !== REQUIRED_DB_NAME || expectedDbRole !== REQUIRED_DB_ROLE) {
+  if (
+    expectedDbName !== REQUIRED_DB_NAME ||
+    !VALID_ROLE_PATTERN.test(expectedDbRole) ||
+    FORBIDDEN_DB_ROLES.has(expectedDbRole.toLowerCase())
+  ) {
     console.log(
       JSON.stringify(
         {
@@ -77,7 +83,7 @@ async function main() {
           roleMatch: false,
           canUsePublic: false,
           canCreatePublic: false,
-          error: `Expected database "${REQUIRED_DB_NAME}" and role "${REQUIRED_DB_ROLE}"`,
+          error: `Expected database "${REQUIRED_DB_NAME}" and a valid non-superuser role`,
         },
         null,
         2,

@@ -3,6 +3,8 @@ import { Logger } from '@nestjs/common';
 
 export const REQUIRED_DB_NAME = 'plcreations_smartqr';
 export const REQUIRED_DB_ROLE = 'smartqr_app';
+const FORBIDDEN_DB_ROLES = new Set(['postgres', 'root', 'superuser']);
+const VALID_ROLE_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export interface ValidatedEnv {
   PORT: number;
@@ -106,9 +108,13 @@ export function validateEnv(config: Record<string, unknown>): ValidatedEnv {
     );
   }
 
-  if (expectedDbRole !== REQUIRED_DB_ROLE) {
+  if (!expectedDbRole || !VALID_ROLE_PATTERN.test(expectedDbRole)) {
+    throw new Error('EXPECTED_DB_ROLE must be a valid PostgreSQL role identifier');
+  }
+
+  if (FORBIDDEN_DB_ROLES.has(expectedDbRole.toLowerCase())) {
     throw new Error(
-      `EXPECTED_DB_ROLE must be "${REQUIRED_DB_ROLE}" to preserve database isolation`,
+      `EXPECTED_DB_ROLE cannot be privileged role "${expectedDbRole}" for application runtime`,
     );
   }
 
