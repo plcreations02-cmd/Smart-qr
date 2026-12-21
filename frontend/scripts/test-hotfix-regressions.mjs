@@ -59,4 +59,26 @@ assert.ok(
   "sales-wallet-panel copy should explain QR activation requirement"
 );
 
-console.log("PASS: 5/5 hotfix regression assertions succeeded (all 10 locked-field keys aligned with backend).");
+// 6. Ensure Payment Approval/Rejection buttons depend on payment status (SUBMITTED), NOT registration status
+assert.ok(
+  regPanelSrc.includes('const isPaymentPending = latestPaymentStatus === "SUBMITTED";'),
+  "registrations-panel must check latestPaymentStatus === SUBMITTED"
+);
+assert.ok(
+  regPanelSrc.includes("const canDecidePayment = Boolean(latestPayment && isPaymentPending);"),
+  "canDecidePayment must be derived from payment status independently of registration status"
+);
+assert.ok(
+  regPanelSrc.includes("disabled={!canDecidePayment || decisionSubmitting}"),
+  "Approve/Reject Payment buttons must use canDecidePayment"
+);
+assert.ok(
+  regPanelSrc.includes("Payment Approved") && regPanelSrc.includes("Payment Rejected"),
+  "Must render explicit Payment Approved and Payment Rejected states"
+);
+assert.ok(
+  regPanelSrc.includes("hasPaymentMetadataGap"),
+  "Must show data-integrity warning when verification timestamp is missing"
+);
+
+console.log("PASS: 10/10 hotfix & payment-independence regression assertions succeeded.");

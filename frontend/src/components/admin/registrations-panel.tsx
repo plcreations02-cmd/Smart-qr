@@ -324,8 +324,21 @@ export function RegistrationsPanel({
     );
   }
 
+  const latestPayment = (detail?.payments ?? [])[0] ?? null;
+  const latestPaymentStatus = latestPayment?.status?.toUpperCase() ?? null;
+  const isPaymentPending = latestPaymentStatus === "SUBMITTED";
+  const isPaymentVerified = latestPaymentStatus === "VERIFIED";
+  const isPaymentRejected = latestPaymentStatus === "REJECTED";
   const isDecided =
     detail?.applicationStatus === "APPROVED" || detail?.applicationStatus === "REJECTED";
+  const canDecidePayment = Boolean(latestPayment && isPaymentPending);
+  const paymentDecisionDisabled = !canDecidePayment || decisionSubmitting;
+  const latestPaymentReviewedAt =
+    latestPayment?.verifiedAt ??
+    (latestPayment as { reviewedAt?: string | null } | null)?.reviewedAt ??
+    null;
+  const hasPaymentMetadataGap =
+    Boolean(latestPayment && (isPaymentVerified || isPaymentRejected) && !latestPaymentReviewedAt);
   const paymentItems = paymentsData?.items ?? [];
   const paymentPagination = paymentsData?.pagination ?? {
     page: 1,
@@ -833,8 +846,14 @@ export function RegistrationsPanel({
                                 {formatAdminDateTime(payment.submittedAt)}
                               </div>
                               <div>
-                                <span className="font-medium text-[#1A1A1A]">Verified:</span>{" "}
-                                {formatAdminDateTime(payment.verifiedAt)}
+                                <span className="font-medium text-[#1A1A1A]">
+                                  {payment.status === "REJECTED" ? "Rejected:" : "Verified:"}
+                                </span>{" "}
+                                {formatAdminDateTime(
+                                  payment.verifiedAt ??
+                                    (payment as { reviewedAt?: string | null }).reviewedAt ??
+                                    null
+                                )}
                               </div>
                             </div>
                           </div>
@@ -928,9 +947,52 @@ export function RegistrationsPanel({
 
                 {/* Payment Decision Form */}
                 <div className="border-t border-[#F1EDE8] pt-4">
-                  <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#9A3412]">
-                    2. Payment Verification &amp; Approval
-                  </h4>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wide text-[#9A3412]">
+                      2. Payment Verification &amp; Approval
+                    </h4>
+                    {isPaymentVerified ? (
+                      <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D]">
+                        Payment Approved
+                      </span>
+                    ) : isPaymentRejected ? (
+                      <span className="rounded-full bg-[#FEE2E2] px-2.5 py-0.5 text-[11px] font-bold text-[#B91C1C]">
+                        Payment Rejected
+                      </span>
+                    ) : isPaymentPending ? (
+                      <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-bold text-[#B45309]">
+                        Pending Payment Review
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {hasPaymentMetadataGap ? (
+                    <div className="mb-3 rounded-xl border border-[#FCD34D] bg-[#FFFBEB] px-3 py-2 text-xs font-medium text-[#92400E]">
+                      Data-integrity notice: This payment is marked{" "}
+                      <strong>{latestPaymentStatus}</strong> without a recorded verification
+                      timestamp. Historical records were not modified automatically.
+                    </div>
+                  ) : isPaymentVerified ? (
+                    <div className="mb-3 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-xs text-[#166534]">
+                      <strong>Payment Approved</strong> on{" "}
+                      {formatAdminDateTime(latestPaymentReviewedAt)}
+                      {detail.decidedBy?.email ? ` by ${detail.decidedBy.email}` : ""}. Further
+                      payment decisions are disabled.
+                    </div>
+                  ) : isPaymentRejected ? (
+                    <div className="mb-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]">
+                      <strong>Payment Rejected</strong> on{" "}
+                      {formatAdminDateTime(latestPaymentReviewedAt)}
+                      {detail.decidedBy?.email ? ` by ${detail.decidedBy.email}` : ""}.
+                      {detail.decisionNote ? ` Reason: ${detail.decisionNote}` : ""}
+                    </div>
+                  ) : !latestPayment ? (
+                    <div className="mb-3 rounded-xl border border-dashed border-[#E5E0D8] bg-[#FAF9F7] px-3 py-2 text-xs text-[#6B7280]">
+                      No payment submission recorded yet. Approve/Reject Payment activates once a
+                      member submits a payment.
+                    </div>
+                  ) : null}
+
                   <label
                     htmlFor="reg-decision-note"
                     className="block text-xs font-semibold text-[#374151]"
@@ -940,13 +1002,17 @@ export function RegistrationsPanel({
                   <textarea
                     id="reg-decision-note"
                     rows={2}
-                    disabled={isDecided || decisionSubmitting}
+                    disabled={paymentDecisionDisabled}
                     value={decisionNote}
                     onChange={(e) => setDecisionNote(e.target.value)}
                     placeholder={
-                      isDecided
-                        ? "This registration has already been decided."
-                        : "Add an optional note for the approval or rejection record..."
+                      !latestPayment
+                        ? "No pending payment submitted yet."
+                        : isPaymentVerified
+                          ? "This payment has already been approved."
+                          : isPaymentRejected
+                            ? "This payment has already been rejected."
+                            : "Add an optional note for the payment approval or rejection record..."
                     }
                     className="mt-1.5 w-full rounded-xl border border-[#E5E0D8] bg-[#FAF9F7] px-3 py-2 text-sm text-[#1A1A1A] outline-none placeholder:text-[#9CA3AF] focus:border-[#F97316] focus:bg-white disabled:cursor-not-allowed disabled:opacity-60"
                   />
@@ -964,7 +1030,7 @@ export function RegistrationsPanel({
                         <strong>
                           {confirmDecision === "APPROVE" ? "APPROVING" : "REJECTING"}
                         </strong>{" "}
-                        {detail.businessName}?
+                        payment for {detail.businessName}?
                       </span>
                       <div className="flex items-center gap-2">
                         <button
@@ -995,7 +1061,7 @@ export function RegistrationsPanel({
                     <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
                       <button
                         type="button"
-                        disabled={isDecided}
+                        disabled={!canDecidePayment || decisionSubmitting}
                         onClick={() => setConfirmDecision("REJECT")}
                         className="inline-flex items-center gap-1.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-2 text-xs font-medium text-[#B91C1C] transition hover:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:opacity-45"
                       >
@@ -1004,7 +1070,7 @@ export function RegistrationsPanel({
                       </button>
                       <button
                         type="button"
-                        disabled={isDecided}
+                        disabled={!canDecidePayment || decisionSubmitting}
                         onClick={() => setConfirmDecision("APPROVE")}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-[#15803D] px-4 py-2 text-xs font-medium text-white transition hover:bg-[#166534] disabled:cursor-not-allowed disabled:opacity-45"
                       >
