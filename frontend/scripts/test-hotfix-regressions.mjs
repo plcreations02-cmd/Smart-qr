@@ -65,8 +65,13 @@ assert.ok(
   "registrations-panel must check latestPaymentStatus === SUBMITTED"
 );
 assert.ok(
-  regPanelSrc.includes("const canDecidePayment = Boolean(latestPayment && isPaymentPending);"),
-  "canDecidePayment must be derived from payment status independently of registration status"
+  regPanelSrc.includes("const canRecordOfflinePayment = Boolean(") &&
+    regPanelSrc.includes("(latestPayment && isPaymentPending) || canRecordOfflinePayment"),
+  "canDecidePayment must enable SUBMITTED payments and offline recording when no payment row exists"
+);
+assert.ok(
+  regPanelSrc.includes("registrationApprovalStatus"),
+  "Current registration status must read registrationApprovalStatus before falling back to applicationStatus"
 );
 assert.ok(
   regPanelSrc.includes("disabled={!canDecidePayment || decisionSubmitting}"),

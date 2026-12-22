@@ -205,6 +205,8 @@ export interface ListRegistrationsQueryParams {
 export interface RegistrationDecisionPayload {
   decision: RegistrationDecision;
   decisionNote?: string;
+  transactionRef?: string;
+  paymentMethod?: "UPI" | "CASH" | "NEFT" | "IMPS" | "BANK_TRANSFER";
 }
 
 export interface AdminPaymentsSummary {

@@ -603,7 +603,8 @@ export class AdminService {
         profile.applicationStatus === ApplicationStatus.APPROVED ||
         profile.applicationStatus === ApplicationStatus.REJECTED;
 
-      if (alreadyDecided && !hasSubmittedPayment) {
+      const hasManualPaymentInput = !latestPayment && Boolean(dto.transactionRef?.trim());
+      if (alreadyDecided && !hasSubmittedPayment && !hasManualPaymentInput) {
         throw new ConflictException('This registration has already been decided.');
       }
 
@@ -624,6 +625,8 @@ export class AdminService {
         },
       });
 
+      let decidedPaymentId: string | null = latestPayment?.id ?? null;
+
       if (latestPayment && latestPayment.status === PaymentStatus.SUBMITTED) {
         await tx.paymentSubmission.update({
           where: { id: latestPayment.id },
@@ -634,6 +637,32 @@ export class AdminService {
             reviewedAt,
           },
         });
+      } else if (!latestPayment && (dto.transactionRef?.trim() || !isApprove)) {
+        const settings = await tx.platformSettings.findUnique({
+          where: { id: 'default' },
+          select: { registrationFeeInr: true },
+        });
+        const feeInr = settings?.registrationFeeInr ?? 100;
+        const createdPayment = await tx.paymentSubmission.create({
+          data: {
+            memberProfileId: profile.id,
+            amountInr: feeInr,
+            transactionRef:
+              dto.transactionRef?.trim() || `ADMIN-REJECTED-${profile.id.slice(-8).toUpperCase()}`,
+            paymentMethod: dto.paymentMethod ?? 'UPI',
+            proofNote: isApprove
+              ? 'Recorded directly by Super Admin during payment verification'
+              : 'Payment marked rejected by Super Admin',
+            paymentDate: reviewedAt,
+            status: nextPaymentStatus,
+            decisionNote,
+            reviewedById: adminUserId,
+            submittedAt: reviewedAt,
+            reviewedAt,
+          },
+          select: { id: true },
+        });
+        decidedPaymentId = createdPayment.id;
       }
 
       await this.auditService.record(tx, {
@@ -646,7 +675,8 @@ export class AdminService {
           previousStatus: profile.applicationStatus,
           newStatus: nextApplicationStatus,
           decisionNote,
-          paymentId: latestPayment?.id ?? null,
+          paymentId: decidedPaymentId,
+          manualPaymentRecorded: Boolean(!latestPayment && decidedPaymentId),
         },
       });
     });

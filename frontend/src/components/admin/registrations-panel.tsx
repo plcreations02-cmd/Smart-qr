@@ -136,6 +136,10 @@ export function RegistrationsPanel({
   const [detailError, setDetailError] = useState<string | null>(null);
 
   const [decisionNote, setDecisionNote] = useState<string>("");
+  const [manualTxRef, setManualTxRef] = useState<string>("");
+  const [manualMethod, setManualMethod] = useState<
+    "UPI" | "CASH" | "NEFT" | "IMPS" | "BANK_TRANSFER"
+  >("UPI");
   const [confirmDecision, setConfirmDecision] = useState<RegistrationDecision | null>(null);
   const [decisionSubmitting, setDecisionSubmitting] = useState<boolean>(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
@@ -212,6 +216,8 @@ export function RegistrationsPanel({
     setDetail(null);
     setDetailError(null);
     setDecisionNote("");
+    setManualTxRef("");
+    setManualMethod("UPI");
     setDecisionError(null);
     setConfirmDecision(null);
     setDetailLoading(true);
@@ -232,6 +238,8 @@ export function RegistrationsPanel({
     setDetail(null);
     setDetailError(null);
     setDecisionNote("");
+    setManualTxRef("");
+    setManualMethod("UPI");
     setDecisionError(null);
     setConfirmDecision(null);
     setRegActionBanner(null);
@@ -284,16 +292,27 @@ export function RegistrationsPanel({
     if (!selectedRegId || !confirmDecision) {
       return;
     }
+    const hasNoPaymentRow = (detail?.payments ?? []).length === 0;
+    if (hasNoPaymentRow && confirmDecision === "APPROVE" && !manualTxRef.trim()) {
+      setDecisionError(
+        "Enter the Transaction Ref / Receipt # received offline before approving payment."
+      );
+      return;
+    }
     setDecisionSubmitting(true);
     setDecisionError(null);
     try {
       const updated = await decideAdminRegistration(selectedRegId, {
         decision: confirmDecision,
         decisionNote: decisionNote.trim() || undefined,
+        ...(hasNoPaymentRow && manualTxRef.trim()
+          ? { transactionRef: manualTxRef.trim(), paymentMethod: manualMethod }
+          : {}),
       });
       setDetail(updated);
       setConfirmDecision(null);
       setDecisionNote("");
+      setManualTxRef("");
       await Promise.all([fetchRegistrations(), fetchSummaryAndPayments()]);
     } catch (err) {
       setDecisionError(err instanceof Error ? err.message : "Failed to record decision.");
@@ -331,7 +350,12 @@ export function RegistrationsPanel({
   const isPaymentRejected = latestPaymentStatus === "REJECTED";
   const isDecided =
     detail?.applicationStatus === "APPROVED" || detail?.applicationStatus === "REJECTED";
-  const canDecidePayment = Boolean(latestPayment && isPaymentPending);
+  const canRecordOfflinePayment = Boolean(
+    !latestPayment && !isPaymentVerified && !isPaymentRejected
+  );
+  const canDecidePayment = Boolean(
+    (latestPayment && isPaymentPending) || canRecordOfflinePayment
+  );
   const paymentDecisionDisabled = !canDecidePayment || decisionSubmitting;
   const latestPaymentReviewedAt =
     latestPayment?.verifiedAt ??
@@ -898,7 +922,10 @@ export function RegistrationsPanel({
                       <p className="mt-0.5 text-[11.5px] text-[#475569]">
                         Current registration status:{" "}
                         <strong className="text-[#0F172A]">
-                          {detail.registrationStatus || detail.applicationStatus}
+                          {detail.registrationStatus ||
+                            (detail as { registrationApprovalStatus?: string })
+                              .registrationApprovalStatus ||
+                            detail.applicationStatus}
                         </strong>
                       </p>
                     </div>
@@ -987,9 +1014,61 @@ export function RegistrationsPanel({
                       {detail.decisionNote ? ` Reason: ${detail.decisionNote}` : ""}
                     </div>
                   ) : !latestPayment ? (
-                    <div className="mb-3 rounded-xl border border-dashed border-[#E5E0D8] bg-[#FAF9F7] px-3 py-2 text-xs text-[#6B7280]">
-                      No payment submission recorded yet. Approve/Reject Payment activates once a
-                      member submits a payment.
+                    <div className="mb-3 space-y-3 rounded-xl border border-[#FFE4C8] bg-[#FFF7ED] p-3 text-xs text-[#9A3412]">
+                      <p>
+                        No member payment submission recorded yet. If you received the ₹100
+                        payment offline (UPI / Cash / Bank), enter the reference below to record
+                        and approve it, or click <strong>Reject Payment</strong>.
+                      </p>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <div>
+                          <label
+                            htmlFor="reg-manual-txref"
+                            className="block font-semibold text-[#7C2D12]"
+                          >
+                            Transaction Ref / Receipt #
+                          </label>
+                          <input
+                            id="reg-manual-txref"
+                            type="text"
+                            disabled={paymentDecisionDisabled}
+                            value={manualTxRef}
+                            onChange={(e) => setManualTxRef(e.target.value)}
+                            placeholder="e.g. UPI Ref / Cash Receipt #"
+                            className="mt-1 h-9 w-full rounded-lg border border-[#FDBA74] bg-white px-3 text-xs text-[#1A1A1A] outline-none focus:border-[#F97316]"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="reg-manual-method"
+                            className="block font-semibold text-[#7C2D12]"
+                          >
+                            Payment Method
+                          </label>
+                          <select
+                            id="reg-manual-method"
+                            disabled={paymentDecisionDisabled}
+                            value={manualMethod}
+                            onChange={(e) =>
+                              setManualMethod(
+                                e.target.value as
+                                  | "UPI"
+                                  | "CASH"
+                                  | "NEFT"
+                                  | "IMPS"
+                                  | "BANK_TRANSFER"
+                              )
+                            }
+                            className="mt-1 h-9 w-full rounded-lg border border-[#FDBA74] bg-white px-3 text-xs text-[#1A1A1A] outline-none focus:border-[#F97316]"
+                          >
+                            <option value="UPI">UPI</option>
+                            <option value="CASH">Cash</option>
+                            <option value="NEFT">NEFT</option>
+                            <option value="IMPS">IMPS</option>
+                            <option value="BANK_TRANSFER">Bank Transfer</option>
+                          </select>
+                        </div>
+                      </div>
                     </div>
                   ) : null}
 
