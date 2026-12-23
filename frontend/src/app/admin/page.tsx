@@ -16,6 +16,7 @@ import {
   Home,
   Loader2,
   LogOut,
+  Menu,
   MessageSquare,
   PhoneCall,
   QrCode,
@@ -23,6 +24,7 @@ import {
   Settings,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { AdminAnalyticsCharts } from "@/components/admin/admin-analytics-charts";
 import { AdminFeedbackPanel } from "@/components/admin/admin-feedback-panel";
@@ -105,6 +107,7 @@ const QUICK_ACTIONS: ReadonlyArray<{
 export default function SuperAdminDashboardPage() {
   const router = useRouter();
   const [activeNav, setActiveNav] = useState<NavId>("dashboard");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isAdminSession, setIsAdminSession] = useState(false);
@@ -239,9 +242,88 @@ export default function SuperAdminDashboardPage() {
     );
   }
 
+  const selectNav = (id: NavId) => {
+    setActiveNav(id);
+    setMobileMenuOpen(false);
+  };
+
   return (
     <div className="min-h-screen w-full bg-[#FAF9F7] flex">
-      <aside className="sticky top-0 flex h-screen w-[220px] shrink-0 flex-col justify-between border-r border-[#F1EDE8] bg-white px-3.5 py-4 print:hidden">
+      {/* Mobile Sidebar Drawer */}
+      {mobileMenuOpen ? (
+        <div className="fixed inset-0 z-50 flex lg:hidden print:hidden" role="dialog" aria-modal="true" aria-label="Super Admin Menu">
+          <div
+            className="fixed inset-0 bg-black/40 backdrop-blur-[1px]"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 flex h-full w-[264px] max-w-[82vw] flex-col justify-between overflow-y-auto bg-white px-3.5 py-4 shadow-2xl">
+            <div>
+              <div className="flex items-center justify-between gap-2 px-1.5">
+                <PlLogo variant="sidebar" />
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close navigation menu"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#EAE6E0] text-[#4B5563] hover:bg-[#FFF7ED]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="mt-4 mb-2 px-3 text-[11px] font-bold uppercase tracking-[0.06em] text-[#6B7280]">
+                SUPER ADMIN
+              </div>
+              <nav className="space-y-1" aria-label="Super Admin Mobile Navigation">
+                {NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeNav === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => selectNav(item.id)}
+                      className={cn(
+                        "flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-[13.5px] font-semibold transition-all",
+                        isActive
+                          ? "bg-[#F97316] text-white shadow-[0_6px_14px_rgba(249,115,22,0.25)]"
+                          : "text-[#374151] hover:bg-[#FFF7ED] hover:text-[#111827]"
+                      )}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon className={cn("h-4 w-4", isActive ? "text-white" : "text-[#4B5563]")} />
+                        <span>{item.label}</span>
+                      </span>
+                      {item.hasBadge && registrationsBadge ? (
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[11px] font-bold leading-none",
+                            isActive ? "bg-white/25 text-white" : "bg-[#F97316] text-white"
+                          )}
+                        >
+                          {registrationsBadge}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+            <div className="mt-4 border-t border-[#F3F0EC] pt-3">
+              <Link
+                href="/"
+                onClick={handleLogout}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13.5px] font-semibold text-[#374151] transition-colors hover:bg-[#FFF7ED] hover:text-[#EA580C]"
+              >
+                <LogOut className="h-4 w-4 text-[#4B5563]" />
+                <span>Logout</span>
+              </Link>
+            </div>
+          </aside>
+        </div>
+      ) : null}
+
+      {/* Desktop Sidebar */}
+      <aside className="sticky top-0 hidden h-screen w-[220px] shrink-0 flex-col justify-between overflow-y-auto border-r border-[#F1EDE8] bg-white px-3.5 py-4 lg:flex print:hidden">
         <div>
           <div className="px-1.5">
             <PlLogo variant="sidebar" />
@@ -259,7 +341,7 @@ export default function SuperAdminDashboardPage() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveNav(item.id)}
+                  onClick={() => selectNav(item.id)}
                   className={cn(
                     "flex w-full items-center justify-between rounded-xl px-3 py-2 text-[13.5px] font-semibold transition-all",
                     isActive
@@ -289,7 +371,7 @@ export default function SuperAdminDashboardPage() {
           </nav>
         </div>
 
-        <div className="border-t border-[#F3F0EC] pt-3">
+        <div className="mt-4 border-t border-[#F3F0EC] pt-3">
           <Link
             href="/"
             onClick={handleLogout}
@@ -301,7 +383,7 @@ export default function SuperAdminDashboardPage() {
         </div>
       </aside>
 
-      <main className="relative flex-1 overflow-x-hidden px-5 py-4 xl:px-6 xl:py-5">
+      <main className="relative min-w-0 flex-1 overflow-x-hidden px-3.5 py-3.5 sm:px-5 sm:py-4 xl:px-6 xl:py-5">
         <div
           className="pointer-events-none fixed bottom-0 right-0 h-32 w-56 opacity-70 print:hidden"
           style={{
@@ -312,33 +394,43 @@ export default function SuperAdminDashboardPage() {
         />
 
         <div className="relative z-10 mx-auto max-w-[1440px]">
-          <header className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-            <div>
-              <h1 className="text-[20px] font-extrabold tracking-tight text-[#111827]">
-                Welcome back, Super Admin 👋
-              </h1>
-              <p className="mt-0.5 text-[12.5px] text-[#6B7280]">
-                Manage registrations, approvals and member accounts
-              </p>
+          <header className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between print:hidden">
+            <div className="flex items-start gap-2.5">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Open navigation menu"
+                className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#EAE6E0] bg-white text-[#1F2937] shadow-sm hover:bg-[#FFF7ED] lg:hidden"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="text-[18px] font-extrabold tracking-tight text-[#111827] sm:text-[20px]">
+                  Welcome back, Super Admin 👋
+                </h1>
+                <p className="mt-0.5 text-[12px] text-[#6B7280] sm:text-[12.5px]">
+                  Manage registrations, approvals and member accounts
+                </p>
+              </div>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-[220px] items-center gap-2 rounded-xl border border-[#EAE6E0] bg-white px-3 shadow-[0_2px_8px_rgba(17,24,39,0.02)] transition-colors focus-within:border-[#F97316] xl:w-[270px]">
+            <div className="flex w-full items-center gap-2 sm:w-auto sm:gap-3">
+              <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#EAE6E0] bg-white px-3 shadow-[0_2px_8px_rgba(17,24,39,0.02)] transition-colors focus-within:border-[#F97316] sm:w-[220px] sm:flex-initial xl:w-[270px]">
                 <Search className="h-4 w-4 shrink-0 text-[#6B7280]" />
                 <input
                   type="search"
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Search by business name, mobile..."
+                  placeholder="Search business, mobile..."
                   aria-label="Search by business name or mobile"
-                  className="w-full bg-transparent text-[12.5px] text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none"
+                  className="w-full min-w-0 bg-transparent text-[12.5px] text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none"
                 />
               </div>
 
               <button
                 type="button"
                 aria-label="Notifications"
-                className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#1F2937] shadow-[0_2px_8px_rgba(17,24,39,0.03)] ring-1 ring-[#F1EDE8] transition-colors hover:bg-[#FFF7ED]"
+                className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#1F2937] shadow-[0_2px_8px_rgba(17,24,39,0.03)] ring-1 ring-[#F1EDE8] transition-colors hover:bg-[#FFF7ED]"
               >
                 <Bell className="h-4 w-4" />
                 <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#F97316] ring-2 ring-white" />
@@ -346,12 +438,12 @@ export default function SuperAdminDashboardPage() {
 
               <button
                 type="button"
-                className="flex items-center gap-2 rounded-full py-0.5 pl-0.5 pr-1.5 transition-colors hover:bg-white"
+                className="flex shrink-0 items-center gap-2 rounded-full py-0.5 pl-0.5 pr-1 transition-colors hover:bg-white sm:pr-1.5"
               >
                 <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F97316] text-[12.5px] font-bold text-white shadow-sm">
                   SA
                 </span>
-                <span className="text-left leading-tight">
+                <span className="hidden text-left leading-tight sm:block">
                   <span className="block text-[12.5px] font-bold text-[#111827]">
                     Super Admin
                   </span>
@@ -359,7 +451,7 @@ export default function SuperAdminDashboardPage() {
                     Super Admin
                   </span>
                 </span>
-                <ChevronDown className="h-4 w-4 text-[#6B7280]" />
+                <ChevronDown className="hidden h-4 w-4 text-[#6B7280] sm:block" />
               </button>
             </div>
           </header>

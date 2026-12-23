@@ -193,7 +193,7 @@ export function LoginScreen() {
   };
 
   return (
-    <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[#FFFBF7] px-5 py-4 sm:px-8 lg:px-12 lg:py-5 xl:px-16">
+    <div className="relative flex min-h-screen w-full items-center justify-center overflow-x-hidden bg-[#FFFBF7] px-4 py-6 sm:px-8 sm:py-5 lg:px-12 xl:px-16">
       <div
         className="pointer-events-none absolute inset-0"
         style={{
@@ -241,10 +241,10 @@ export function LoginScreen() {
       </svg>
 
       <div className="relative z-10 mx-auto grid w-full max-w-[1220px] grid-cols-1 items-center gap-8 lg:grid-cols-[1.15fr_448px] xl:gap-12">
-        <section className="flex flex-col">
+        <section className="order-2 flex flex-col lg:order-1">
           <div className="h-1.5 w-11 rounded-full bg-[#F97316]" />
 
-          <h1 className="mt-3 text-[36px] font-extrabold leading-[1.06] tracking-[-0.025em] xl:text-[44px]">
+          <h1 className="mt-3 text-[30px] font-extrabold leading-[1.08] tracking-[-0.025em] sm:text-[36px] xl:text-[44px]">
             <span className="block text-[#111827]">Businesses first.</span>
             <span className="block text-[#EA580C]">Connect smarter.</span>
           </h1>
@@ -404,8 +404,8 @@ export function LoginScreen() {
           </div>
         </section>
 
-        <section className="w-full">
-          <div className="w-full rounded-[28px] border border-[#F3EFEA] bg-white p-6 shadow-[0_20px_60px_rgba(17,24,39,0.08)] sm:p-7">
+        <section className="order-1 w-full lg:order-2">
+          <div className="w-full rounded-[24px] border border-[#F3EFEA] bg-white p-5 shadow-[0_20px_60px_rgba(17,24,39,0.08)] sm:rounded-[28px] sm:p-7">
             <div className="flex flex-col items-center">
               <PlLogo variant="login" />
 
@@ -427,11 +427,11 @@ export function LoginScreen() {
                 onClick={() => handleRoleChange("super_admin")}
                 className={
                   role === "super_admin"
-                    ? "flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#F97316] px-2 text-[12px] font-semibold text-white shadow-sm transition-all"
-                    : "flex h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] font-semibold text-[#4B5563] transition-all hover:text-[#111827]"
+                    ? "flex min-h-[38px] items-center justify-center gap-1 rounded-lg bg-[#F97316] px-1.5 text-[11px] font-semibold text-white shadow-sm transition-all sm:gap-1.5 sm:px-2 sm:text-[12px]"
+                    : "flex min-h-[38px] items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-semibold text-[#4B5563] transition-all hover:text-[#111827] sm:gap-1.5 sm:px-2 sm:text-[12px]"
                 }
               >
-                <Building2 className="h-3.5 w-3.5 shrink-0" />
+                <Building2 className="hidden h-3.5 w-3.5 shrink-0 sm:block" />
                 <span className="truncate">Super Admin</span>
               </button>
 
@@ -440,11 +440,11 @@ export function LoginScreen() {
                 onClick={() => handleRoleChange("sales_executive")}
                 className={
                   role === "sales_executive"
-                    ? "flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#F97316] px-2 text-[12px] font-semibold text-white shadow-sm transition-all"
-                    : "flex h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] font-semibold text-[#4B5563] transition-all hover:text-[#111827]"
+                    ? "flex min-h-[38px] items-center justify-center gap-1 rounded-lg bg-[#F97316] px-1.5 text-[11px] font-semibold text-white shadow-sm transition-all sm:gap-1.5 sm:px-2 sm:text-[12px]"
+                    : "flex min-h-[38px] items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-semibold text-[#4B5563] transition-all hover:text-[#111827] sm:gap-1.5 sm:px-2 sm:text-[12px]"
                 }
               >
-                <Briefcase className="h-3.5 w-3.5 shrink-0" />
+                <Briefcase className="hidden h-3.5 w-3.5 shrink-0 sm:block" />
                 <span className="truncate">Sales Portal</span>
               </button>
 
@@ -453,11 +453,11 @@ export function LoginScreen() {
                 onClick={() => handleRoleChange("member")}
                 className={
                   role === "member"
-                    ? "flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#F97316] px-2 text-[12px] font-semibold text-white shadow-sm transition-all"
-                    : "flex h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] font-semibold text-[#4B5563] transition-all hover:text-[#111827]"
+                    ? "flex min-h-[38px] items-center justify-center gap-1 rounded-lg bg-[#F97316] px-1.5 text-[11px] font-semibold text-white shadow-sm transition-all sm:gap-1.5 sm:px-2 sm:text-[12px]"
+                    : "flex min-h-[38px] items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-semibold text-[#4B5563] transition-all hover:text-[#111827] sm:gap-1.5 sm:px-2 sm:text-[12px]"
                 }
               >
-                <Users className="h-3.5 w-3.5 shrink-0" />
+                <Users className="hidden h-3.5 w-3.5 shrink-0 sm:block" />
                 <span className="truncate">Member Portal</span>
               </button>
             </div>

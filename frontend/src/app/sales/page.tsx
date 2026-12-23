@@ -16,6 +16,7 @@ import {
   Home,
   Loader2,
   LogOut,
+  Menu,
   Plus,
   Save,
   Search,
@@ -226,6 +227,7 @@ const INITIAL_SITE_FORM: SiteFormState = {
 export default function SalesPortalPage() {
   const router = useRouter();
   const [activeNav, setActiveNav] = useState<SalesNavId>("dashboard");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [userName, setUserName] = useState("Sales Executive");
@@ -670,7 +672,86 @@ export default function SalesPortalPage() {
 
   return (
     <div className="flex min-h-screen w-full bg-[#FAF9F7]">
-      <aside className="sticky top-0 flex h-screen w-[224px] shrink-0 flex-col justify-between border-r border-[#F1EDE8] bg-[#111827] px-3.5 py-5 text-white">
+      {/* Mobile Sidebar Drawer */}
+      {mobileMenuOpen ? (
+        <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Sales Portal Menu">
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 flex h-full w-[264px] max-w-[82vw] flex-col justify-between overflow-y-auto bg-[#111827] px-3.5 py-5 text-white shadow-2xl">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1 rounded-xl bg-white px-2 py-2">
+                  <PlLogo variant="sidebar" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close navigation menu"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/15 text-[#D1D5DB] hover:bg-white/10"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="mt-5 mb-2.5 px-3 text-[11px] font-bold uppercase tracking-[0.06em] text-[#9CA3AF]">
+                SALES PORTAL
+              </div>
+              <nav className="space-y-1" aria-label="Sales Executive Mobile Navigation">
+                {SALES_NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeNav === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveNav(item.id);
+                        setBanner(null);
+                        setMobileMenuOpen(false);
+                      }}
+                      className={cn(
+                        "flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-[13.5px] font-semibold transition-all",
+                        isActive
+                          ? "bg-[#F97316] text-white shadow-[0_6px_14px_rgba(249,115,22,0.3)]"
+                          : "text-[#D1D5DB] hover:bg-white/10 hover:text-white"
+                      )}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon className="h-4 w-4" />
+                        <span>{item.label}</span>
+                      </span>
+                      {item.id === "change-requests" && pendingReqCount > 0 ? (
+                        <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-bold">
+                          {pendingReqCount}
+                        </span>
+                      ) : item.id === "my-drafts" && activeDraftsCount > 0 ? (
+                        <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-bold">
+                          {activeDraftsCount}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+            <div className="mt-4 border-t border-white/10 pt-3">
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13.5px] font-semibold text-[#D1D5DB] transition-colors hover:bg-white/10 hover:text-[#FDBA74]"
+              >
+                <LogOut className="h-4 w-4" />
+                <span>Logout</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      ) : null}
+
+      {/* Desktop Sidebar */}
+      <aside className="sticky top-0 hidden h-screen w-[224px] shrink-0 flex-col justify-between overflow-y-auto border-r border-[#F1EDE8] bg-[#111827] px-3.5 py-5 text-white lg:flex">
         <div>
           <div className="rounded-xl bg-white px-2 py-2">
             <PlLogo variant="sidebar" />
@@ -718,7 +799,7 @@ export default function SalesPortalPage() {
           </nav>
         </div>
 
-        <div className="border-t border-white/10 pt-3">
+        <div className="mt-4 border-t border-white/10 pt-3">
           <button
             type="button"
             onClick={handleLogout}
@@ -730,22 +811,32 @@ export default function SalesPortalPage() {
         </div>
       </aside>
 
-      <main className="flex-1 overflow-x-hidden px-6 py-5 lg:px-8">
+      <main className="min-w-0 flex-1 overflow-x-hidden px-3.5 py-4 sm:px-6 sm:py-5 lg:px-8">
         <div className="mx-auto max-w-[1320px]">
-          <header className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h1 className="text-[22px] font-extrabold tracking-tight text-[#111827]">
-                Welcome, {userName}
-              </h1>
-              <p className="mt-0.5 text-[13px] text-[#6B7280]">
-                Onboard businesses, manage QR themes, additional sites, and member change requests.
-              </p>
+          <header className="flex flex-wrap items-start justify-between gap-3 sm:items-center sm:gap-4">
+            <div className="flex min-w-0 flex-1 items-start gap-2.5">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Open navigation menu"
+                className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#EAE6E0] bg-white text-[#1F2937] shadow-sm hover:bg-[#FFF7ED] lg:hidden"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="break-words text-[18px] font-extrabold tracking-tight text-[#111827] sm:text-[22px]">
+                  Welcome, {userName}
+                </h1>
+                <p className="mt-0.5 text-[12px] text-[#6B7280] sm:text-[13px]">
+                  Onboard businesses, manage QR themes, additional sites, and member change requests.
+                </p>
+              </div>
             </div>
-            <div className="flex items-center gap-2.5 rounded-full border border-[#F1EDE8] bg-white py-1 pl-1 pr-3.5 shadow-sm">
+            <div className="flex shrink-0 items-center gap-2.5 rounded-full border border-[#F1EDE8] bg-white py-1 pl-1 pr-1 shadow-sm sm:pr-3.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F97316] text-[12.5px] font-bold text-white">
                 {getInitials(userName)}
               </span>
-              <div className="leading-tight">
+              <div className="hidden leading-tight sm:block">
                 <div className="text-[12.5px] font-bold text-[#111827]">{userName}</div>
                 <div className="text-[11px] text-[#6B7280]">{userEmail || "Sales Executive"}</div>
               </div>
